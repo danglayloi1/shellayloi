@@ -1,4 +1,4 @@
-name: <any label, e.g. CI>
+name: CI
 
 on: push
 
