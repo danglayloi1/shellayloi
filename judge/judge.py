@@ -19,7 +19,7 @@ for i, file in enumerate(files, 1):
     except subprocess.TimeoutExpired:
         print(f"TEST {i}/{num_files} {file.stem}: FAIL! (timeout)")
         continue
-        
+
     expected = subprocess.run(["bash"], input=data, capture_output=True, timeout=5)
 
     print(f"TEST {i}/{num_files} {file.stem}: ")
@@ -29,10 +29,12 @@ for i, file in enumerate(files, 1):
         print("PASS!")
     else:
         print("FAIL!")
-        print("Expected output: ", expected.stdout)
-        print("Expected returncode: ", expected.returncode)
-        print("Result output: ", result.stdout)
-        print("Result returncode: ", result.returncode)
 
+    print("Expected output: ", expected.stdout)
+    print("Expected returncode: ", expected.returncode)
+    print("Result output: ", result.stdout)
+    print("Result returncode: ", result.returncode)
+
+print("")
 print(f"{num_passed}/{num_files} passed")
 sys.exit(num_passed != num_files)
