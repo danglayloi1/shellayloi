@@ -7,6 +7,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: <configure command>
-      - run: <build command>
-      - run: <test command>
+      - run: cmake -S . -B build
+      - run: cmake --build build
+      - run: ctest --test-dir build
