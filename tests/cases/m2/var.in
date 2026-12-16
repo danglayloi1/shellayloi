@@ -1,0 +1,2 @@
+export X=hi
+echo $X

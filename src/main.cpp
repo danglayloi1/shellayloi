@@ -4,11 +4,105 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <unordered_map>
+#include <climits>
 #include <unistd.h>
 #include <sys/wait.h>
 
+using Args = std::vector<std::string>;
+using Builtin = std::function<int(const Args&)>;
+
+int last_status = 0;
+
+Args split(const std::string &line) {
+    Args words = {};
+    std::istringstream in(line);
+    std::string word;
+    while(in >> word)
+        words.push_back(word);
+    return words;
+}
+
+int builtin_exit(const Args& words) {
+    if(words.size() > 1) std::exit(std::stoi(words[1]));
+    std::exit(last_status);
+}
+int builtin_cd(const Args &words) {
+    const char* target;
+    if(words.size() == 1) {
+        target = getenv("HOME");
+        if(target == nullptr) {
+            std::cerr << "cd: HOME not set\n";
+            return 1;
+        }
+    }
+    else if(words[1] == "-") {
+        target = getenv("OLDPWD");
+        if(target == nullptr) {
+            std::cerr << "cd: OLDPWD not set\n";
+            return 1;
+        }
+    }
+    else target = words[1].c_str();
+    
+    char buf[PATH_MAX];
+    if(getcwd(buf, sizeof buf) == nullptr) {
+        perror("cd");
+        return 1;
+    }
+    std::string old = buf;
+    if(chdir(target) != 0) {
+        perror("cd");
+        return 1;
+    }
+    if(getcwd(buf, sizeof buf) == nullptr) {
+        perror("cd");
+        return 1;
+    }
+    setenv("OLDPWD", old.c_str(), 1);
+    setenv("PWD", buf, 1);
+    if(words.size() > 1 && words[1] == "-") std::cout << buf << '\n';
+    return 0;
+}
+
+int run(Args &words) {
+    int cur_status = 0;
+    pid_t child = fork();
+    if(child < 0) {
+        perror("fork");
+        return 1;
+    }
+    else if(child == 0) {
+        std::vector<char*> args = {};
+        for(auto &it:words)
+            args.push_back(it.data());
+        args.push_back(nullptr);
+
+        execvp(args[0], args.data());
+        perror("execvp");
+        _exit(127);
+    }
+    else {
+        int status;
+        waitpid(child, &status, 0);
+
+        if(WIFEXITED(status)) {
+            cur_status = WEXITSTATUS(status);
+        }
+        else if(WIFSIGNALED(status)) {
+            cur_status = 128 + WTERMSIG(status);
+        }
+    }
+    return cur_status;
+}
+
+const std::unordered_map<std::string, Builtin> builtins = {
+    {"exit", builtin_exit},
+    {"cd", builtin_cd},
+};
+
 int main() {
-    int last_status = 0;
     std::string line;
     while(true) {
         if(isatty(STDIN_FILENO)) {
@@ -17,42 +111,16 @@ int main() {
 
         if(!std::getline(std::cin, line)) break;
         if(line.empty()) continue;
-        std::vector<std::string> words = {};
-        std::istringstream in(line);
-        std::string word;
-        while(in >> word)
-            words.push_back(word);
+        
+        Args words = split(line);
         if(words.empty()) continue;
-        if(words[0] == "exit") {
-            if(words.size() > 1) exit(std::stoi(words[1]));
-            else return last_status;
-        }
-
-        pid_t child = fork();
-        if(child < 0) {
-            perror("fork");
-            exit(1);
-        }
-        else if(child == 0) {
-            std::vector<char*> args = {};
-            for(auto &it:words)
-                args.push_back(it.data());
-            args.push_back(nullptr);
-
-            execvp(args[0], args.data());
-            perror("execvp");
-            _exit(127);
+        
+        auto it = builtins.find(words[0]);
+        if(it != builtins.end()) {
+            last_status = it->second(words);
         }
         else {
-            int status;
-            waitpid(child, &status, 0);
-
-            if(WIFEXITED(status)) {
-                last_status = WEXITSTATUS(status);
-            }
-            else if(WIFSIGNALED(status)) {
-                last_status = 128 + WTERMSIG(status);
-            }
+            last_status = run(words);
         }
     }
     return last_status;

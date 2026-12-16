@@ -1,0 +1,2 @@
+export X=hi
+printenv X

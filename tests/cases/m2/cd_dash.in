@@ -1,0 +1,4 @@
+cd /tmp
+cd /usr
+cd -
+pwd
