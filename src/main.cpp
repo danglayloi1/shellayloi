@@ -99,6 +99,22 @@ int builtin_unset(const Args &words) {
     }
     return 0;
 }
+void expand(Args &words) {
+    for(std::string &w:words) {
+        if(w == "$?") {
+            w = std::to_string(last_status);
+            continue;
+        }
+        std::string name;
+        if(w.size() > 1 && w[0] == '$' && w[1] == '{' && w.back() == '}')
+            name = w.substr(2, w.size() - 3);
+        else if(w[0] == '$' && w.size() > 1)
+            name = w.substr(1);
+        else continue;
+        const char *value = getenv(name.c_str());
+        w = (value) ? value : "";
+    }
+}
 
 int run(Args &words) {
     int cur_status = 0;
@@ -151,6 +167,7 @@ int main() {
         Args words = split(line);
         if(words.empty()) continue;
         
+        expand(words);
         auto it = builtins.find(words[0]);
         if(it != builtins.end()) {
             last_status = it->second(words);
