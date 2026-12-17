@@ -11,6 +11,10 @@ files = sorted(pathlib.Path(folder).glob("*.in"))
 num_files = len(files)
 num_passed = 0
 
+if num_files == 0:
+    print(f"no tests found in {folder}")
+    sys.exit(1)
+
 for i, file in enumerate(files, 1):
     data = file.read_bytes()
 

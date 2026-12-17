@@ -101,17 +101,28 @@ int builtin_unset(const Args &words) {
 }
 void expand(Args &words) {
     for(std::string &w:words) {
+        const char *value;
+        if(w == "~") {
+            value = getenv("HOME");
+            w = (value) ? value : "";
+            continue;
+        }
+        if(w.size() > 1 && w[0] == '~' && w[1] == '/') {
+            value = getenv("HOME");
+            w = std::string(value ? value : "") + w.substr(1);
+            continue;
+        }
         if(w == "$?") {
             w = std::to_string(last_status);
             continue;
         }
         std::string name;
-        if(w.size() > 1 && w[0] == '$' && w[1] == '{' && w.back() == '}')
+        if(w.size() > 2 && w[0] == '$' && w[1] == '{' && w.back() == '}')
             name = w.substr(2, w.size() - 3);
         else if(w[0] == '$' && w.size() > 1)
             name = w.substr(1);
         else continue;
-        const char *value = getenv(name.c_str());
+        value = getenv(name.c_str());
         w = (value) ? value : "";
     }
 }
@@ -177,11 +188,26 @@ const std::unordered_map<std::string, Builtin> builtins = {
     {"unset", builtin_unset},
 };
 
+std::string make_prompt() {
+    char buf[PATH_MAX];
+    if(getcwd(buf, sizeof buf) == nullptr)
+        return "shellayloi$ ";
+    std::string folder = buf;
+    const char *value = getenv("HOME");
+    std::string home;
+    home = (value) ? value : "";
+    if(!home.empty()) {
+        if(folder.find(home) == 0 && (folder.size() == home.size() || folder[home.size()] == '/'))
+            folder = "~" + folder.substr(home.size());
+    }
+    return "shellayloi: " + folder + "$ ";
+}
+
 int main() {
     std::string line;
     while(true) {
         if(isatty(STDIN_FILENO)) {
-            std::cout << "shellayloi$ " << std::flush;
+            std::cout << make_prompt() << std::flush;
         }
 
         if(!std::getline(std::cin, line)) break;
