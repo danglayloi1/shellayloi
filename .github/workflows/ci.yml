@@ -11,3 +11,4 @@ jobs:
       - run: cmake --build build
       - run: ctest --test-dir build
       - run: python3 judge/judge.py tests/cases/m1
+      - run: python3 judge/judge.py tests/cases/m2

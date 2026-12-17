@@ -116,8 +116,31 @@ void expand(Args &words) {
     }
 }
 
+std::string find_program(const std::string &name) {
+    if(name.empty()) return "";
+    if(name.find('/') != std::string::npos) return name;
+    const char *value = getenv("PATH");
+    std::string path;
+    if(value == nullptr) path = "";
+    else path = value;
+    std::istringstream in(path);
+    std::string folder;
+    std::string candidate;
+    while(std::getline(in, folder, ':')) {
+        if(folder.empty()) folder = ".";
+        candidate = folder + "/" + name;
+        if(access(candidate.c_str(), X_OK) == 0) return candidate;
+    }
+    return "";
+}
+
 int run(Args &words) {
     int cur_status = 0;
+    std::string path = find_program(words[0]);
+    if(path.empty()) {
+        std::cerr << words[0] << ": command not found\n";
+        return 127;
+    }
     pid_t child = fork();
     if(child < 0) {
         perror("fork");
@@ -129,8 +152,8 @@ int run(Args &words) {
             args.push_back(it.data());
         args.push_back(nullptr);
 
-        execvp(args[0], args.data());
-        perror("execvp");
+        execv(path.c_str(), args.data());
+        perror("execv");
         _exit(127);
     }
     else {
