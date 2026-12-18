@@ -1,6 +1,7 @@
 #include "builtins.h"
 #include "executor.h"
 #include "expand.h"
+#include "lexer.h"
 #include <iostream>
 #include <sstream>
 #include <climits>
@@ -33,7 +34,24 @@ std::string make_prompt() {
     return "shellayloi: " + folder + "$ ";
 }
 
-int main() {
+int main(int argc, char *argv[]) {
+    if (argc > 1 && std::string(argv[1]) == "--tokens") {
+        std::string line;
+        while(std::getline(std::cin, line)) {
+            try {
+                for(const Token &t : lex(line)) {
+                    std::cout << token_name(t.type);
+                    if (t.type == TokenType::Word) std::cout << "(" << t.text << ")";
+                    std::cout << " ";
+                }
+                std::cout << "\n";
+            } catch(const std::runtime_error &e) {
+                std::cout << "error: " << e.what() << "\n";
+            }
+        }
+        return 0;
+    }
+
     std::string line;
     while(true) {
         if(isatty(STDIN_FILENO)) {
