@@ -1,4 +1,4 @@
 #pragma once
 #include "shell.h"
 
-void expand(Args &words);
+std::string expand_word(const std::string &raw);

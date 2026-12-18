@@ -6,18 +6,8 @@
 #include <sstream>
 #include <climits>
 #include <unistd.h>
-
-using Args = std::vector<std::string>;
-using Builtin = std::function<int(const Args&)>;
-
-Args split(const std::string &line) {
-    Args words = {};
-    std::istringstream in(line);
-    std::string word;
-    while(in >> word)
-        words.push_back(word);
-    return words;
-}
+#include <stdexcept>
+#include <cstdlib>
 
 std::string make_prompt() {
     char buf[PATH_MAX];
@@ -61,16 +51,29 @@ int main(int argc, char *argv[]) {
         if(!std::getline(std::cin, line)) break;
         if(line.empty()) continue;
         
-        Args words = split(line);
-        if(words.empty()) continue;
-        
-        expand(words);
-        auto it = builtins.find(words[0]);
-        if(it != builtins.end()) {
-            last_status = it->second(words);
+        try {
+            auto tokens = lex(line);
+            if(tokens.empty()) continue;
+
+            bool has_operator = false;
+            for(const Token &t : tokens)
+                if(t.type != TokenType::Word) has_operator = true;
+            if(has_operator) {
+                std::cerr << "shellayloi: operators not supported yet\n";   // replaced by the parser in step 3
+                last_status = 2;
+                continue;
+            }
+
+            Args words;
+            for (const Token &t : tokens)
+                words.push_back(expand_word(t.text));
+
+            auto it = builtins.find(words[0]);
+            last_status = (it != builtins.end()) ? it->second(words) : run(words);
         }
-        else {
-            last_status = run(words);
+        catch (const std::runtime_error &e) {
+            std::cerr << "shellayloi: syntax error: " << e.what() << "\n";
+            last_status = 2;
         }
     }
     return last_status;
