@@ -2,6 +2,7 @@
 #include "executor.h"
 #include "expand.h"
 #include "lexer.h"
+#include "parser.h"
 #include <iostream>
 #include <sstream>
 #include <climits>
@@ -25,7 +26,7 @@ std::string make_prompt() {
 }
 
 int main(int argc, char *argv[]) {
-    if (argc > 1 && std::string(argv[1]) == "--tokens") {
+    if(argc > 1 && std::string(argv[1]) == "--tokens") {
         std::string line;
         while(std::getline(std::cin, line)) {
             try {
@@ -35,6 +36,21 @@ int main(int argc, char *argv[]) {
                     std::cout << " ";
                 }
                 std::cout << "\n";
+            } catch(const std::runtime_error &e) {
+                std::cout << "error: " << e.what() << "\n";
+            }
+        }
+        return 0;
+    }
+
+    if(argc > 1 && std::string(argv[1]) == "--ast") {
+        std::string line;
+        while(std::getline(std::cin, line)) {
+            try {
+                auto tokens = lex(line);
+                if(tokens.empty()) continue;
+                List list = parse(tokens);
+                std::cout << dump(list) << "\n";
             } catch(const std::runtime_error &e) {
                 std::cout << "error: " << e.what() << "\n";
             }
