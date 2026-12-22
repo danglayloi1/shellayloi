@@ -1,0 +1,3 @@
+false && echo no || echo yes
+true || echo skipped
+cd /nope && echo never
