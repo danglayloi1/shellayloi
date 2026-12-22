@@ -60,7 +60,7 @@ std::vector<Token> lex(const std::string &line) {
                 if(ch == '\'') {
                     std::size_t close = line.find('\'', i + 1);
                     if(close == std::string::npos) {
-                        throw std::runtime_error("unclosed quote");
+                        throw std::runtime_error("syntax error: unclosed quote");
                     }
                     word += line.substr(i, close - i + 1);
                     i = close + 1;
@@ -72,14 +72,14 @@ std::vector<Token> lex(const std::string &line) {
                         else j++;
                     }
                     if(j >= line.size()) {
-                        throw std::runtime_error("unclosed quote");
+                        throw std::runtime_error("syntax error: unclosed quote");
                     }
                     word += line.substr(i, j - i + 1);
                     i = j + 1;
                 }
                 else if(ch == '\\') {
                     if(i + 1 == line.size()) {
-                        throw std::runtime_error("backslash at end of line");
+                        throw std::runtime_error("syntax error: backslash at end of line");
                     }
                     word += line.substr(i, 2);
                     i += 2;

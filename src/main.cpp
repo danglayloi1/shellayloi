@@ -1,10 +1,7 @@
-#include "builtins.h"
 #include "executor.h"
-#include "expand.h"
 #include "lexer.h"
 #include "parser.h"
 #include <iostream>
-#include <sstream>
 #include <climits>
 #include <unistd.h>
 #include <stdexcept>
@@ -71,24 +68,11 @@ int main(int argc, char *argv[]) {
             auto tokens = lex(line);
             if(tokens.empty()) continue;
 
-            bool has_operator = false;
-            for(const Token &t : tokens)
-                if(t.type != TokenType::Word) has_operator = true;
-            if(has_operator) {
-                std::cerr << "shellayloi: operators not supported yet\n";   // replaced by the parser in step 3
-                last_status = 2;
-                continue;
-            }
-
-            Args words;
-            for (const Token &t : tokens)
-                words.push_back(expand_word(t.text));
-
-            auto it = builtins.find(words[0]);
-            last_status = (it != builtins.end()) ? it->second(words) : run(words);
+            List list = parse(tokens);
+            last_status = run_list(list);
         }
         catch (const std::runtime_error &e) {
-            std::cerr << "shellayloi: syntax error: " << e.what() << "\n";
+            std::cerr << "shellayloi: " << e.what() << "\n";
             last_status = 2;
         }
     }
