@@ -1,0 +1,7 @@
+cd /tmp
+cd - > /tmp/shellayloi_out
+pwd
+cat /tmp/shellayloi_out
+cd /nope < /nonexistent
+echo $?
+echo still on terminal

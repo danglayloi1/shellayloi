@@ -113,8 +113,22 @@ static int run_command(const Command &cmd) {
     if(words.empty()) return 0;
     auto it = builtins.find(words[0]);
     if(it != builtins.end() && !redirects.empty()) {
-        std::cerr << "shellayloi: redirects on builtins not supported yet\n";
-        return 1;
+        int saved_in = dup(0);
+        int saved_out = dup(1);
+        if(saved_in < 0 || saved_out < 0) {
+            if(saved_in >= 0) close(saved_in);
+            if(saved_out >= 0) close(saved_out);
+            return 1;
+        }
+        std::cout.flush();
+        bool ok = apply_redirects(redirects);
+        int rc = ok ? it->second(words) : 1;
+        std::cout.flush();
+        dup2(saved_in, 0);
+        dup2(saved_out, 1);
+        close(saved_in);
+        close(saved_out);
+        return rc;
     }
     return (it != builtins.end()) ? it->second(words) : run_external(words, redirects);
 }

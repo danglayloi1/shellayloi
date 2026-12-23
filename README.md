@@ -12,6 +12,8 @@ Works now:
 - command lists: `;`, `&&`, `||`
 - syntax errors reported like bash (nothing on the line runs, status 2)
 - prompt shows the current folder
+- pipelines of any length (a | b | c); status is the last command's
+- redirection: <, >, >>, on external commands and builtins
 
 Next: pipes and redirection (M4), then background jobs and job control (M5).
 
