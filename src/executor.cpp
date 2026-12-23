@@ -5,6 +5,7 @@
 #include <sstream>
 #include <cstdio>
 #include <cstdlib>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
@@ -25,62 +26,161 @@ static std::string find_program(const std::string &name) {
     }
     return "";
 }
-
-static int run_external(Args &words) {
-    int cur_status = 0;
+static bool apply_redirects(const std::vector<Redirect> &rs) {
+    for(const Redirect &r : rs) {
+        int flags, slot;
+        switch(r.op) {
+            case TokenType::Less: flags = O_RDONLY; slot = 0; break;
+            case TokenType::Great: flags = O_WRONLY | O_CREAT | O_TRUNC; slot = 1; break;
+            case TokenType::DGreat: flags = O_WRONLY | O_CREAT | O_APPEND; slot = 1; break;
+            default: return false;
+        }
+        int fd = open(r.target.c_str(), flags, 0644);
+        if(fd < 0) {
+            std::string msg = "shellayloi: " + r.target;
+            perror(msg.c_str());
+            return false;
+        }
+        if(dup2(fd, slot) < 0) {
+            std::string msg = "shellayloi: " + r.target;
+            perror(msg.c_str());
+            close(fd);
+            return false;
+        }
+        close(fd);
+    }
+    return true;
+}
+[[noreturn]] static void exec_child(Args &words, const std::vector<Redirect> &redirects) {
+    if(!apply_redirects(redirects)) _exit(1);
+    if(words.empty()) _exit(0);
+    auto it = builtins.find(words[0]);
+    if(it != builtins.end()) {
+        int rc = it->second(words);
+        std::cout.flush();
+        _exit(rc);
+    }
     std::string path = find_program(words[0]);
     if(path.empty()) {
         std::cerr << words[0] << ": command not found\n";
-        return 127;
+        _exit(127);
     }
+    std::vector<char*> args = {};
+    for(auto &it:words)
+        args.push_back(it.data());
+    args.push_back(nullptr);
+
+    execv(path.c_str(), args.data());
+    perror("execv");
+    _exit(126);
+}
+static int decode_status(int status) {
+    if(WIFEXITED(status)) return WEXITSTATUS(status);
+    if(WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+    return 0;
+}
+
+static int run_external(Args &words, const std::vector<Redirect> &redirects) {
     pid_t child = fork();
     if(child < 0) {
         perror("fork");
         return 1;
     }
     else if(child == 0) {
-        std::vector<char*> args = {};
-        for(auto &it:words)
-            args.push_back(it.data());
-        args.push_back(nullptr);
-
-        execv(path.c_str(), args.data());
-        perror("execv");
-        _exit(127);
+        exec_child(words, redirects);
     }
     else {
         int status;
         waitpid(child, &status, 0);
-
-        if(WIFEXITED(status)) {
-            cur_status = WEXITSTATUS(status);
-        }
-        else if(WIFSIGNALED(status)) {
-            cur_status = 128 + WTERMSIG(status);
-        }
+        return decode_status(status);
     }
-    return cur_status;
+    return 1;
 }
-static int run_command(const Command &cmd) {
-    if(!cmd.redirects.empty()) {
-        std::cerr << "shellayloi: redirects not supported yet\n";
-        return 1;
-    }
-
-    Args words;
+static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redirects) {
     for(const std::string &raw : cmd.words) {
         words.push_back(expand_word(raw));
     }
+    for(const Redirect &r : cmd.redirects) {
+        Redirect copy = r;
+        copy.target = expand_word(copy.target);
+        redirects.push_back(copy);
+    }
+}
+static int run_command(const Command &cmd) {
+    Args words;
+    std::vector<Redirect> redirects;
+    prepare(cmd, words, redirects);
     if(words.empty()) return 0;
     auto it = builtins.find(words[0]);
-    return (it != builtins.end()) ? it->second(words) : run_external(words);
-}
-static int run_pipeline(const Pipeline &pl) {
-    if(pl.commands.size() > 1) {
-        std::cerr << "shellayloi: pipes not supported yet\n";
+    if(it != builtins.end() && !redirects.empty()) {
+        std::cerr << "shellayloi: redirects on builtins not supported yet\n";
         return 1;
     }
-    return run_command(pl.commands[0]);
+    return (it != builtins.end()) ? it->second(words) : run_external(words, redirects);
+}
+static int run_pipeline(const Pipeline &pl) {
+    if(pl.commands.size() == 1) return run_command(pl.commands[0]);
+    int prev_read = -1;
+    std::vector<pid_t> pids;
+    bool failed = false;
+    for(std::size_t i = 0; i < pl.commands.size(); i++) {
+        bool last = (i == pl.commands.size() - 1);
+        int fd[2];
+        if(!last && pipe(fd) < 0) {
+            perror("pipe");
+            if(prev_read != -1) close(prev_read);
+            failed = true;
+            break;
+        }
+        pid_t pid = fork();
+        if(pid < 0) {
+            perror("fork");
+            if(prev_read != -1) close(prev_read);
+            if(!last) {
+                close(fd[0]);
+                close(fd[1]);
+            }
+            failed = true;
+            break;
+        }
+        if(pid == 0) {
+            if(prev_read != -1) {
+                dup2(prev_read, 0);
+                close(prev_read);
+            }
+            if(!last) {
+                close(fd[0]);
+                dup2(fd[1], 1);
+                close(fd[1]);
+            }
+            Args words;
+            std::vector<Redirect> redirects;
+            try {
+                prepare(pl.commands[i], words, redirects);
+            } catch(const std::runtime_error &e) {
+                std::cerr << "shellayloi: " << e.what() << "\n";
+                _exit(1);
+            }
+            exec_child(words, redirects);
+        }
+        else {
+            if(prev_read != -1) {
+                close(prev_read);
+            }
+            if(!last) {
+                close(fd[1]);
+                prev_read = fd[0];
+            }
+            pids.push_back(pid);
+        }
+    }
+    int cur_status = 0;
+    int status;
+    for(pid_t pid : pids) {
+        waitpid(pid, &status, 0);
+        cur_status = decode_status(status);
+    }
+    return failed ? 1 : cur_status;
 }
 static int run_and_or(const AndOr &ao) {
     last_status = run_pipeline(ao.pipelines[0]);
