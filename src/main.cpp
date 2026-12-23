@@ -4,6 +4,7 @@
 #include <iostream>
 #include <climits>
 #include <unistd.h>
+#include <signal.h>
 #include <stdexcept>
 #include <cstdlib>
 
@@ -53,6 +54,14 @@ int main(int argc, char *argv[]) {
             }
         }
         return 0;
+    }
+
+    if(isatty(0)) {
+        interactive = true;
+        shell_pgid = getpid();
+        setpgid(0, 0);
+        tcsetpgrp(0, shell_pgid);
+        set_job_signals(SIG_IGN);
     }
 
     std::string line;

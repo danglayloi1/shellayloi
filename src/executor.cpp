@@ -1,13 +1,20 @@
 #include "executor.h"
 #include "builtins.h"
 #include "expand.h"
+#include "jobs.h"
 #include <iostream>
 #include <sstream>
 #include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <unistd.h>
+#include <signal.h>
 #include <sys/wait.h>
+
+void set_job_signals(void (*action)(int)) {
+    for (int sig : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU})
+        signal(sig, action);
+}
 
 static std::string find_program(const std::string &name) {
     if(name.empty()) return "";
@@ -74,7 +81,7 @@ static bool apply_redirects(const std::vector<Redirect> &rs) {
     perror("execv");
     _exit(126);
 }
-static int decode_status(int status) {
+int decode_status(int status) {
     if(WIFEXITED(status)) return WEXITSTATUS(status);
     if(WIFSIGNALED(status)) return 128 + WTERMSIG(status);
     return 0;
@@ -90,7 +97,19 @@ static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redi
         redirects.push_back(copy);
     }
 }
+static std::string job_text(const std::vector<Command> &cmds) {
+    std::string s;
+    for(size_t i = 0; i < cmds.size(); i++) {
+        if(i > 0) s += " | ";
+        for(size_t j = 0; j < cmds[i].words.size(); j++) {
+            if(j > 0) s += ' ';
+            s += cmds[i].words[j];
+        }
+    }
+    return s;
+}
 static int launch_job(const std::vector<Command> &cmds) {
+    pid_t pgid = 0;
     std::vector<pid_t> pids;
     int prev_read = -1;
     bool failed = false;
@@ -115,6 +134,8 @@ static int launch_job(const std::vector<Command> &cmds) {
             break;
         }
         if(pid == 0) {
+            setpgid(0, pgid);
+            set_job_signals(SIG_DFL);
             if(prev_read != -1) {
                 dup2(prev_read, 0);
                 close(prev_read);
@@ -135,6 +156,8 @@ static int launch_job(const std::vector<Command> &cmds) {
             exec_child(words, redirects);
         }
         else {
+            if(pgid == 0) pgid = pid;
+            setpgid(pid, pgid);
             if(prev_read != -1) {
                 close(prev_read);
             }
@@ -145,13 +168,20 @@ static int launch_job(const std::vector<Command> &cmds) {
             pids.push_back(pid);
         }
     }
-    int cur_status = 0;
-    int status;
-    for(pid_t pid : pids) {
-        waitpid(pid, &status, 0);
-        cur_status = decode_status(status);
-    }
-    return failed ? 1 : cur_status;
+    if(pids.empty()) return 1;
+    Job job;
+    job.pgid = pgid;
+    job.pids = pids;
+    job.last_pid = pids.back();
+    job.text = job_text(cmds);
+    Job &j = add_job(job);
+    if(interactive && pgid != 0)
+        tcsetpgrp(0, pgid);
+    int rc = wait_for_job(j);
+    if(interactive)
+        tcsetpgrp(0, shell_pgid);
+    if(j.state == JobState::Done) remove_job(j.id);
+    return failed ? 1 : rc;
 }
 static int run_command(const Command &cmd) {
     Args words;
@@ -205,3 +235,5 @@ int run_list(const List &list) {
 }
 
 int last_status = 0;
+bool interactive = false;
+pid_t shell_pgid = 0;
