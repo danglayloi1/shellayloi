@@ -1,0 +1,1 @@
+echo a > /tmp/shellayloi_bg & sleep 0.2; cat /tmp/shellayloi_bg

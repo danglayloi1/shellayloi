@@ -80,22 +80,6 @@ static int decode_status(int status) {
     return 0;
 }
 
-static int run_external(Args &words, const std::vector<Redirect> &redirects) {
-    pid_t child = fork();
-    if(child < 0) {
-        perror("fork");
-        return 1;
-    }
-    else if(child == 0) {
-        exec_child(words, redirects);
-    }
-    else {
-        int status;
-        waitpid(child, &status, 0);
-        return decode_status(status);
-    }
-    return 1;
-}
 static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redirects) {
     for(const std::string &raw : cmd.words) {
         words.push_back(expand_word(raw));
@@ -106,39 +90,12 @@ static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redi
         redirects.push_back(copy);
     }
 }
-static int run_command(const Command &cmd) {
-    Args words;
-    std::vector<Redirect> redirects;
-    prepare(cmd, words, redirects);
-    if(words.empty()) return 0;
-    auto it = builtins.find(words[0]);
-    if(it != builtins.end() && !redirects.empty()) {
-        int saved_in = dup(0);
-        int saved_out = dup(1);
-        if(saved_in < 0 || saved_out < 0) {
-            if(saved_in >= 0) close(saved_in);
-            if(saved_out >= 0) close(saved_out);
-            return 1;
-        }
-        std::cout.flush();
-        bool ok = apply_redirects(redirects);
-        int rc = ok ? it->second(words) : 1;
-        std::cout.flush();
-        dup2(saved_in, 0);
-        dup2(saved_out, 1);
-        close(saved_in);
-        close(saved_out);
-        return rc;
-    }
-    return (it != builtins.end()) ? it->second(words) : run_external(words, redirects);
-}
-static int run_pipeline(const Pipeline &pl) {
-    if(pl.commands.size() == 1) return run_command(pl.commands[0]);
-    int prev_read = -1;
+static int launch_job(const std::vector<Command> &cmds) {
     std::vector<pid_t> pids;
+    int prev_read = -1;
     bool failed = false;
-    for(std::size_t i = 0; i < pl.commands.size(); i++) {
-        bool last = (i == pl.commands.size() - 1);
+    for(std::size_t i = 0; i < cmds.size(); i++) {
+        bool last = (i == cmds.size() - 1);
         int fd[2];
         if(!last && pipe(fd) < 0) {
             perror("pipe");
@@ -170,7 +127,7 @@ static int run_pipeline(const Pipeline &pl) {
             Args words;
             std::vector<Redirect> redirects;
             try {
-                prepare(pl.commands[i], words, redirects);
+                prepare(cmds[i], words, redirects);
             } catch(const std::runtime_error &e) {
                 std::cerr << "shellayloi: " << e.what() << "\n";
                 _exit(1);
@@ -195,6 +152,38 @@ static int run_pipeline(const Pipeline &pl) {
         cur_status = decode_status(status);
     }
     return failed ? 1 : cur_status;
+}
+static int run_command(const Command &cmd) {
+    Args words;
+    std::vector<Redirect> redirects;
+    prepare(cmd, words, redirects);
+    if(words.empty()) return 0;
+    auto it = builtins.find(words[0]);
+    if(it != builtins.end() && !redirects.empty()) {
+        int saved_in = dup(0);
+        int saved_out = dup(1);
+        if(saved_in < 0 || saved_out < 0) {
+            if(saved_in >= 0) close(saved_in);
+            if(saved_out >= 0) close(saved_out);
+            return 1;
+        }
+        std::cout.flush();
+        bool ok = apply_redirects(redirects);
+        int rc = ok ? it->second(words) : 1;
+        std::cout.flush();
+        dup2(saved_in, 0);
+        dup2(saved_out, 1);
+        close(saved_in);
+        close(saved_out);
+        return rc;
+    }
+    if(it != builtins.end())
+        return it->second(words);
+    return launch_job({cmd});
+}
+static int run_pipeline(const Pipeline &pl) {
+    if(pl.commands.size() == 1) return run_command(pl.commands[0]);
+    return launch_job(pl.commands);
 }
 static int run_and_or(const AndOr &ao) {
     last_status = run_pipeline(ao.pipelines[0]);
