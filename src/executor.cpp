@@ -108,7 +108,7 @@ static std::string job_text(const std::vector<Command> &cmds) {
     }
     return s;
 }
-static int launch_job(const std::vector<Command> &cmds) {
+static int launch_job(const std::vector<Command> &cmds, bool background = false) {
     pid_t pgid = 0;
     std::vector<pid_t> pids;
     int prev_read = -1;
@@ -153,6 +153,13 @@ static int launch_job(const std::vector<Command> &cmds) {
                 std::cerr << "shellayloi: " << e.what() << "\n";
                 _exit(1);
             }
+            if(background && !interactive && i == 0) {
+                int dn = open("/dev/null", O_RDONLY);
+                if(dn >= 0) {
+                    dup2(dn, 0);
+                    close(dn);
+                }
+            }
             exec_child(words, redirects);
         }
         else {
@@ -175,6 +182,10 @@ static int launch_job(const std::vector<Command> &cmds) {
     job.last_pid = pids.back();
     job.text = job_text(cmds);
     Job &j = add_job(job);
+    if(background) {
+        if(interactive) std::cerr << "[" << j.id << "] " << j.last_pid << "\n";
+        return 0;
+    }
     if(interactive && pgid != 0)
         tcsetpgrp(0, pgid);
     int rc = wait_for_job(j);
@@ -227,6 +238,10 @@ static int run_and_or(const AndOr &ao) {
 int run_list(const List &list) {
     for(const ListItem &item : list.items) {
         if(item.background) {
+            if(item.and_or.pipelines.size() == 1) {
+                last_status = launch_job(item.and_or.pipelines[0].commands, true);
+                continue;
+            }
             std::cerr << "shellayloi: background jobs not supported yet (running in foreground)\n";
         }
         last_status = run_and_or(item.and_or);

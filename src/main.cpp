@@ -1,6 +1,7 @@
 #include "executor.h"
 #include "lexer.h"
 #include "parser.h"
+#include "jobs.h"
 #include <iostream>
 #include <climits>
 #include <unistd.h>
@@ -66,7 +67,8 @@ int main(int argc, char *argv[]) {
 
     std::string line;
     while(true) {
-        if(isatty(STDIN_FILENO)) {
+        reap_jobs();
+        if(interactive) {
             std::cout << make_prompt() << std::flush;
         }
 
@@ -80,7 +82,7 @@ int main(int argc, char *argv[]) {
             List list = parse(tokens);
             last_status = run_list(list);
         }
-        catch (const std::runtime_error &e) {
+        catch(const std::runtime_error &e) {
             std::cerr << "shellayloi: " << e.what() << "\n";
             last_status = 2;
         }

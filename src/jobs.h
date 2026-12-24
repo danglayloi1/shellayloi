@@ -20,3 +20,4 @@ extern std::map<int, Job> jobs;
 Job &add_job(Job job);
 void remove_job(int id);
 int wait_for_job(Job &job);
+void reap_jobs();

@@ -19,12 +19,12 @@ for i, file in enumerate(files, 1):
     data = file.read_bytes()
 
     try:
-        result = subprocess.run([shell], input=data, capture_output=True, timeout=5)
+        result = subprocess.run([shell], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
     except subprocess.TimeoutExpired:
         print(f"TEST {i}/{num_files} {file.stem}: FAIL! (timeout)")
         continue
 
-    expected = subprocess.run(["bash"], input=data, capture_output=True, timeout=5)
+    expected = subprocess.run(["bash"], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
 
     print(f"TEST {i}/{num_files} {file.stem}: ")
 

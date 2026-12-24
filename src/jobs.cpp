@@ -39,3 +39,29 @@ int wait_for_job(Job &job) {
     job.state = JobState::Done;
     return job.status;
 }
+void reap_jobs() {
+    for(auto it = jobs.begin(); it != jobs.end(); ) {
+        Job &job = it->second;
+        while(true) {
+            int st;
+            pid_t pid = waitpid(-job.pgid, &st, WNOHANG | WUNTRACED);
+            if(pid == 0) break;
+            if(pid < 0) {
+                if(errno == EINTR) continue;
+                break;
+            }
+            if(WIFSTOPPED(st)) {
+                if(interactive) std::cerr << "\n[" << job.id << "]+  Stopped    " << job.text << "\n";
+                job.state = JobState::Stopped;
+                break;
+            }
+            std::erase(job.pids, pid);
+            if(pid == job.last_pid) job.status = decode_status(st);
+        }
+        if(job.pids.empty()) {
+            if(interactive) std::cerr << "[" << job.id << "]+  Done    " << job.text << "\n";
+            it = jobs.erase(it);
+        }
+        else it++;
+    }
+}
