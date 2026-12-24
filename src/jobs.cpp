@@ -1,8 +1,11 @@
+#include "shell.h"
 #include "jobs.h"
 #include "executor.h"
 #include <iostream>
 #include <cerrno>
 #include <map>
+#include <cctype>
+#include <signal.h>
 #include <unistd.h>
 #include <sys/wait.h>
 
@@ -64,4 +67,42 @@ void reap_jobs() {
         }
         else it++;
     }
+}
+int foreground_job(Job &job, bool cont) {
+    if(interactive && job.pgid != 0)
+        tcsetpgrp(0, job.pgid);
+    if(cont) {
+        job.state = JobState::Running;
+        kill(-job.pgid, SIGCONT);
+    }
+    int rc = wait_for_job(job);
+    if(interactive)
+        tcsetpgrp(0, shell_pgid);
+    if(job.state == JobState::Done) remove_job(job.id);
+    return rc;
+}
+Job *find_job(const Args &words, const char *cmd) {
+    if(jobs.empty()) {
+        std::cerr << "shellayloi: " << cmd << ": no current job\n";
+        return nullptr;
+    }
+    if(words.size() == 1) {
+        return &jobs.rbegin()->second;
+    }
+    std::string arg = words[1];
+    if(!arg.empty() && arg[0] == '%') arg.erase(arg.begin());
+    bool not_digit = false;
+    for(char c : arg)
+        if(!std::isdigit((unsigned char)c))
+            not_digit = true;
+    if(arg.empty() || arg.size() > 9 || not_digit) {
+        std::cerr << "shellayloi: " << cmd << ": " << words[1] << ": no such job\n";
+        return nullptr;
+    }
+    int id = std::stoi(arg);
+    if(jobs.find(id) == jobs.end()) {
+        std::cerr << "shellayloi: " << cmd << ": " << words[1] << ": no such job\n";
+        return nullptr;
+    }
+    return &jobs[id];
 }

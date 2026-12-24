@@ -186,13 +186,7 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
         if(interactive) std::cerr << "[" << j.id << "] " << j.last_pid << "\n";
         return 0;
     }
-    if(interactive && pgid != 0)
-        tcsetpgrp(0, pgid);
-    int rc = wait_for_job(j);
-    if(interactive)
-        tcsetpgrp(0, shell_pgid);
-    if(j.state == JobState::Done) remove_job(j.id);
-    return failed ? 1 : rc;
+    return failed ? 1 : foreground_job(j, false);
 }
 static int run_command(const Command &cmd) {
     Args words;

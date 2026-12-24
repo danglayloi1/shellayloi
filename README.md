@@ -14,8 +14,11 @@ Works now:
 - prompt shows the current folder
 - pipelines of any length (a | b | c); status is the last command's
 - redirection: <, >, >>, on external commands and builtins
+- job control: each job runs in its own process group; Ctrl-C / Ctrl-Z reach only the foreground job
+- background jobs with `&` (reaped before each prompt, "Done" notices)
+- builtins: `jobs`, `fg`, `bg`
 
-Next: pipes and redirection (M4), then background jobs and job control (M5).
+Next: hardening and tests (M6): stderr redirects (`2>`), interactive tests through a pseudo-terminal, fuzzing.
 
 ## How it works
     line → lexer → tokens → parser → syntax tree → executor

@@ -1,10 +1,12 @@
 #include "builtins.h"
+#include "jobs.h"
 #include <iostream>
 #include <cstdlib>
 #include <cstdio>
 #include <climits>
 #include <cctype>
 #include <unistd.h>
+#include <signal.h>
 
 int builtin_exit(const Args &words) {
     if(words.size() > 1) std::exit(std::stoi(words[1]));
@@ -80,10 +82,42 @@ int builtin_unset(const Args &words) {
     }
     return 0;
 }
+int builtin_jobs(const Args &) {
+    reap_jobs();
+    for(const auto &[id, job] : jobs) {
+        std::cout << "[" << id << "]  " << ((job.state == JobState::Running) ? "Running" : "Stopped") << "    " << job.text << "\n";
+    }
+    return 0;
+}
+int builtin_fg(const Args &words) {
+    if(!interactive) {
+        std::cerr << "shellayloi: fg: no job control\n";
+        return 1;
+    }
+    Job *job = find_job(words, "fg");
+    if(!job) return 1;
+    std::cout << job->text << "\n";
+    return foreground_job(*job, true);
+}
+int builtin_bg(const Args &words) {
+    if(!interactive) {
+        std::cerr << "shellayloi: bg: no job control\n";
+        return 1;
+    }
+    Job *job = find_job(words, "bg");
+    if(!job) return 1;
+    job->state = JobState::Running;
+    kill(-job->pgid, SIGCONT);
+    std::cout << "[" << job->id << "]+ " << job->text << " &\n";
+    return 0;
+}
 
 const std::unordered_map<std::string, Builtin> builtins = {
     {"exit", builtin_exit},
     {"cd", builtin_cd},
     {"export", builtin_export},
     {"unset", builtin_unset},
+    {"jobs", builtin_jobs},
+    {"fg", builtin_fg},
+    {"bg", builtin_bg}
 };

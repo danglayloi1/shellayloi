@@ -21,3 +21,5 @@ Job &add_job(Job job);
 void remove_job(int id);
 int wait_for_job(Job &job);
 void reap_jobs();
+int foreground_job(Job &job, bool cont);
+Job *find_job(const Args &words, const char *cmd);
