@@ -1,13 +1,23 @@
 #include "lexer.h"
 #include <stdexcept>
+#include <cctype>
+#include <iostream>
 
 static bool is_operator_char(char c) {
     return c == '|' || c == '&' || c == ';' || c == '<' || c == '>';
 }
 
+static bool is_number(const std::string &word) {
+    if(word.empty()) return false;
+    for(char c : word)
+        if(!std::isdigit((unsigned char)c))
+            return false;
+    return true;
+}
 std::vector<Token> lex(const std::string &line) {
     std::vector<Token> tokens;
     std::size_t i = 0;
+    int pending_fd = -1;
     while(i < line.size()) {
         char c = line[i];
         if(c == ' ' || c == '\t') {
@@ -29,6 +39,10 @@ std::vector<Token> lex(const std::string &line) {
                 tokens.push_back({TokenType::AndIf, "&&"});
                 i += 2;
             }
+            else if(i + 1 < line.size() && line[i + 1] == '>') {
+                tokens.push_back({TokenType::AndGreat, "&>"});
+                i += 2;
+            }
             else {
                 tokens.push_back({TokenType::Amp, "&"});
                 i++;
@@ -39,18 +53,30 @@ std::vector<Token> lex(const std::string &line) {
             i++;
         }
         else if(c == '<') {
-            tokens.push_back({TokenType::Less, "<"});
-            i++;
-        }
-        else if(c == '>') {
-            if(i + 1 < line.size() && line[i + 1] == '>') {
-                tokens.push_back({TokenType::DGreat, ">>"});
+            if(i + 1 < line.size() && line[i + 1] == '&') {
+                tokens.push_back({TokenType::LessAnd, "<&", pending_fd});
                 i += 2;
             }
             else {
-                tokens.push_back({TokenType::Great, ">"});
+                tokens.push_back({TokenType::Less, "<", pending_fd});
                 i++;
             }
+            pending_fd = -1;
+        }
+        else if(c == '>') {
+            if(i + 1 < line.size() && line[i + 1] == '>') {
+                tokens.push_back({TokenType::DGreat, ">>", pending_fd});
+                i += 2;
+            }
+            else if(i + 1 < line.size() && line[i + 1] == '&') {
+                tokens.push_back({TokenType::GreatAnd, ">&", pending_fd});
+                i += 2;
+            } 
+            else {
+                tokens.push_back({TokenType::Great, ">", pending_fd});
+                i++;
+            }
+            pending_fd = -1;
         }
         else {
             std::string word = "";
@@ -89,6 +115,12 @@ std::vector<Token> lex(const std::string &line) {
                     i++;
                 }
             }
+            if(word.size() <= 3 && is_number(word)) {
+                if(i < line.size() && (line[i] == '<' || line[i] == '>')) {
+                    pending_fd = std::stoi(word);
+                    continue;
+                }
+            }
             tokens.push_back({TokenType::Word, word});
         }
     }
@@ -97,15 +129,18 @@ std::vector<Token> lex(const std::string &line) {
 
 const char *token_name(TokenType type) {
     switch(type) {
-        case TokenType::Word:   return "WORD";
-        case TokenType::Pipe:   return "PIPE";
-        case TokenType::OrIf:   return "ORIF";
-        case TokenType::Amp:    return "AMP";
-        case TokenType::AndIf:  return "ANDIF";
-        case TokenType::Semi:   return "SEMI";
-        case TokenType::Less:   return "LESS";
-        case TokenType::Great:  return "GREAT";
+        case TokenType::Word:     return "WORD";
+        case TokenType::Pipe:     return "PIPE";
+        case TokenType::OrIf:     return "ORIF";
+        case TokenType::Amp:      return "AMP";
+        case TokenType::AndIf:    return "ANDIF";
+        case TokenType::Semi:     return "SEMI";
+        case TokenType::Less:     return "LESS";
+        case TokenType::Great:    return "GREAT";
         case TokenType::DGreat:   return "DGREAT";
+        case TokenType::GreatAnd: return "GREATAND";
+        case TokenType::LessAnd:  return "LESSAND";
+        case TokenType::AndGreat: return "ANDGREAT";
     }
     return "?";
 }

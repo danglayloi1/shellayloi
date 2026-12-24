@@ -1,7 +1,7 @@
 #pragma once
 #include "lexer.h"
 
-struct Redirect { TokenType op; std::string target; };
+struct Redirect { TokenType op; int fd; std::string target; };
 struct Command  { std::vector<std::string> words; std::vector<Redirect> redirects; };
 struct Pipeline { std::vector<Command> commands; };
 struct AndOr    { std::vector<Pipeline> pipelines;

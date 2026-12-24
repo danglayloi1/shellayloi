@@ -31,7 +31,8 @@ int main(int argc, char *argv[]) {
             try {
                 for(const Token &t : lex(line)) {
                     std::cout << token_name(t.type);
-                    if (t.type == TokenType::Word) std::cout << "(" << t.text << ")";
+                    if(t.type == TokenType::Word) std::cout << "(" << t.text << ")";
+                    if(t.fd != -1) std::cout << "[fd=" << t.fd << "]";
                     std::cout << " ";
                 }
                 std::cout << "\n";

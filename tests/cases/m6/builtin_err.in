@@ -1,0 +1,4 @@
+cd /nope 2> /tmp/shellayloi_err
+echo $?
+ls /nope
+wc -l < /tmp/shellayloi_err

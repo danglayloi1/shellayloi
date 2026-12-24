@@ -6,10 +6,12 @@
 #include <sstream>
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <fcntl.h>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 
 void set_job_signals(void (*action)(int)) {
     for (int sig : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU})
@@ -33,28 +35,76 @@ static std::string find_program(const std::string &name) {
     }
     return "";
 }
+static bool move_fd(int fd, int slot, const std::string &what) {
+    if(fd == slot) return true;
+    if(dup2(fd, slot) < 0) {
+        perror(("shellayloi: " + what).c_str());
+        close(fd);
+        return false;
+    }
+    close(fd);
+    return true;
+}
+static bool is_number(const std::string &word) {
+    if(word.empty()) return false;
+    for(char c : word)
+        if(!std::isdigit((unsigned char)c))
+            return false;
+    return true;
+}
 static bool apply_redirects(const std::vector<Redirect> &rs) {
     for(const Redirect &r : rs) {
-        int flags, slot;
         switch(r.op) {
-            case TokenType::Less: flags = O_RDONLY; slot = 0; break;
-            case TokenType::Great: flags = O_WRONLY | O_CREAT | O_TRUNC; slot = 1; break;
-            case TokenType::DGreat: flags = O_WRONLY | O_CREAT | O_APPEND; slot = 1; break;
+            case TokenType::Less:
+            case TokenType::Great:
+            case TokenType::DGreat: {
+                int flags = (r.op == TokenType::Less) ? O_RDONLY
+              : (r.op == TokenType::Great) ? O_WRONLY | O_CREAT | O_TRUNC
+              :                              O_WRONLY | O_CREAT | O_APPEND;
+                int fd = open(r.target.c_str(), flags, 0644);
+                if(fd < 0) {
+                    std::string msg = "shellayloi: " + r.target;
+                    perror(msg.c_str());
+                    return false;
+                }
+                if(!move_fd(fd, r.fd, r.target)) return false;
+                break;
+            }
+            case TokenType::AndGreat: {
+                int fd = open(r.target.c_str(), O_WRONLY|O_CREAT|O_TRUNC, 0644);
+                if(fd < 0) {
+                    std::string msg = "shellayloi: " + r.target;
+                    perror(msg.c_str());
+                    return false;
+                }
+                if(dup2(fd, 2) < 0) {
+                    std::string msg = "shellayloi: " + r.target;
+                    perror(msg.c_str());
+                    close(fd);
+                    return false;
+                }
+                if(!move_fd(fd, 1, r.target)) return false;
+                break;
+            }
+            case TokenType::GreatAnd:
+            case TokenType::LessAnd: {
+                if(r.target == "-") {
+                    close(r.fd);
+                    break;
+                }
+                if(!is_number(r.target) || r.target.size() > 3) {
+                    std::cerr << "shellayloi: " << r.target << ": ambiguous redirect\n";
+                    return false;
+                }
+                int src = std::stoi(r.target);
+                if(dup2(src, r.fd) < 0) {
+                    perror(("shellayloi: " + r.target).c_str());
+                    return false;
+                }
+                break;
+            }
             default: return false;
         }
-        int fd = open(r.target.c_str(), flags, 0644);
-        if(fd < 0) {
-            std::string msg = "shellayloi: " + r.target;
-            perror(msg.c_str());
-            return false;
-        }
-        if(dup2(fd, slot) < 0) {
-            std::string msg = "shellayloi: " + r.target;
-            perror(msg.c_str());
-            close(fd);
-            return false;
-        }
-        close(fd);
     }
     return true;
 }
@@ -195,21 +245,30 @@ static int run_command(const Command &cmd) {
     if(words.empty()) return 0;
     auto it = builtins.find(words[0]);
     if(it != builtins.end() && !redirects.empty()) {
-        int saved_in = dup(0);
-        int saved_out = dup(1);
-        if(saved_in < 0 || saved_out < 0) {
-            if(saved_in >= 0) close(saved_in);
-            if(saved_out >= 0) close(saved_out);
-            return 1;
+        std::vector<int> slots;
+        for(const Redirect &r : redirects) {
+            slots.push_back(r.fd);
+            if(r.op == TokenType::AndGreat) slots.push_back(2);
         }
+        std::sort(slots.begin(), slots.end());
+        slots.erase(std::unique(slots.begin(), slots.end()), slots.end());
+
+        std::vector<std::pair<int, int>> saved;
+        for(int s : slots)
+            saved.push_back({s, fcntl(s, F_DUPFD_CLOEXEC, 10)});
+
         std::cout.flush();
         bool ok = apply_redirects(redirects);
         int rc = ok ? it->second(words) : 1;
         std::cout.flush();
-        dup2(saved_in, 0);
-        dup2(saved_out, 1);
-        close(saved_in);
-        close(saved_out);
+
+        for(auto [s, copy] : saved) {
+            if(copy >= 0) {
+                dup2(copy, s);
+                close(copy);
+            }
+            else close(s);
+        }
         return rc;
     }
     if(it != builtins.end())

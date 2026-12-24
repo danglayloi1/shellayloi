@@ -1,0 +1,2 @@
+ls / /nope &> /tmp/shellayloi_b
+grep -c nope /tmp/shellayloi_b

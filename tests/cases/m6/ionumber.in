@@ -1,0 +1,4 @@
+echo x 2 > /tmp/shellayloi_f
+cat /tmp/shellayloi_f
+echo y 2> /tmp/shellayloi_f
+cat /tmp/shellayloi_f

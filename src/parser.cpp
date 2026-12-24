@@ -1,6 +1,10 @@
 #include "parser.h"
 #include <stdexcept>
 
+static int default_fd(TokenType op) {
+    return (op == TokenType::Less || op == TokenType::LessAnd) ? 0 : 1;
+}
+
 namespace {
     struct Parser {
         const std::vector<Token> &toks;
@@ -17,6 +21,10 @@ namespace {
             std::string near = at_end() ? "newline" : peek().text;
             throw std::runtime_error("syntax error near unexpected token '" + near + "'");
         }
+        static bool is_redirect(TokenType t) {
+            return t == TokenType::Less || t == TokenType::Great || t == TokenType::DGreat
+                || t == TokenType::LessAnd || t == TokenType::GreatAnd || t == TokenType::AndGreat;
+        }
 
         Command parse_command() {
             Command cmd;
@@ -26,10 +34,11 @@ namespace {
                     cmd.words.push_back(t.text);
                     pos++;
                 }
-                else if(t.type == TokenType::Less || t.type == TokenType::Great || t.type == TokenType::DGreat) {
+                else if(is_redirect(t.type)) {
                     pos++;
                     if(at_end() || peek().type != TokenType::Word) error();
-                    cmd.redirects.push_back({t.type, peek().text});
+                    int fd = (t.fd != -1) ? t.fd : default_fd(t.type);
+                    cmd.redirects.push_back({t.type, fd, peek().text});
                     pos++;
                 }
                 else break;
@@ -90,6 +99,9 @@ static const char *redir_symbol(TokenType t) {
         case TokenType::Less: return "<";
         case TokenType::Great: return ">";
         case TokenType::DGreat: return ">>";
+        case TokenType::LessAnd:  return "<&";
+        case TokenType::GreatAnd: return ">&";
+        case TokenType::AndGreat: return "&>";
         default: return "?";
     }
 }
@@ -101,6 +113,7 @@ static std::string dump_command(const Command &cmd) {
     }
     for(const Redirect &r : cmd.redirects) {
         if(s.size() > 1) s += " ";
+        if(r.fd != default_fd(r.op)) s += std::to_string(r.fd);
         s += redir_symbol(r.op);
         s += r.target;
     }
