@@ -1,3 +1,4 @@
+#include "shell.h"
 #include "lexer.h"
 #include <stdexcept>
 #include <cctype>
@@ -7,13 +8,6 @@ static bool is_operator_char(char c) {
     return c == '|' || c == '&' || c == ';' || c == '<' || c == '>';
 }
 
-static bool is_number(const std::string &word) {
-    if(word.empty()) return false;
-    for(char c : word)
-        if(!std::isdigit((unsigned char)c))
-            return false;
-    return true;
-}
 std::vector<Token> lex(const std::string &line) {
     std::vector<Token> tokens;
     std::size_t i = 0;

@@ -45,13 +45,6 @@ static bool move_fd(int fd, int slot, const std::string &what) {
     close(fd);
     return true;
 }
-static bool is_number(const std::string &word) {
-    if(word.empty()) return false;
-    for(char c : word)
-        if(!std::isdigit((unsigned char)c))
-            return false;
-    return true;
-}
 static bool apply_redirects(const std::vector<Redirect> &rs) {
     for(const Redirect &r : rs) {
         switch(r.op) {
@@ -144,6 +137,8 @@ static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redi
     for(const Redirect &r : cmd.redirects) {
         Redirect copy = r;
         copy.target = expand_word(copy.target);
+        if(copy.target.empty() && r.target.find_first_of("'\"") == std::string::npos)
+            throw std::runtime_error(r.target + ": ambiguous redirect");
         redirects.push_back(copy);
     }
 }
@@ -199,9 +194,9 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
             std::vector<Redirect> redirects;
             try {
                 prepare(cmds[i], words, redirects);
-            } catch(const std::runtime_error &e) {
+            } catch (const std::runtime_error &e) {
                 std::cerr << "shellayloi: " << e.what() << "\n";
-                _exit(1);
+                return 1;
             }
             if(background && !interactive && i == 0) {
                 int dn = open("/dev/null", O_RDONLY);
@@ -238,41 +233,46 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
     }
     return failed ? 1 : foreground_job(j, false);
 }
+static int run_with_redirects(const std::vector<Redirect> &redirects, const std::function<int()> &body) {
+    std::vector<int> slots;
+    for(const Redirect &r : redirects) {
+        slots.push_back(r.fd);
+        if(r.op == TokenType::AndGreat) slots.push_back(2);
+    }
+    std::sort(slots.begin(), slots.end());
+    slots.erase(std::unique(slots.begin(), slots.end()), slots.end());
+
+    std::vector<std::pair<int, int>> saved;
+    for(int s : slots)
+        saved.push_back({s, fcntl(s, F_DUPFD_CLOEXEC, 10)});
+
+    std::cout.flush();
+    bool ok = apply_redirects(redirects);
+    int rc = ok ? body() : 1;
+    std::cout.flush();
+
+    for(auto [s, copy] : saved) {
+        if(copy >= 0) {
+            dup2(copy, s);
+            close(copy);
+        }
+        else close(s);
+    }
+    return rc;
+}
 static int run_command(const Command &cmd) {
     Args words;
     std::vector<Redirect> redirects;
-    prepare(cmd, words, redirects);
-    if(words.empty()) return 0;
-    auto it = builtins.find(words[0]);
-    if(it != builtins.end() && !redirects.empty()) {
-        std::vector<int> slots;
-        for(const Redirect &r : redirects) {
-            slots.push_back(r.fd);
-            if(r.op == TokenType::AndGreat) slots.push_back(2);
-        }
-        std::sort(slots.begin(), slots.end());
-        slots.erase(std::unique(slots.begin(), slots.end()), slots.end());
-
-        std::vector<std::pair<int, int>> saved;
-        for(int s : slots)
-            saved.push_back({s, fcntl(s, F_DUPFD_CLOEXEC, 10)});
-
-        std::cout.flush();
-        bool ok = apply_redirects(redirects);
-        int rc = ok ? it->second(words) : 1;
-        std::cout.flush();
-
-        for(auto [s, copy] : saved) {
-            if(copy >= 0) {
-                dup2(copy, s);
-                close(copy);
-            }
-            else close(s);
-        }
-        return rc;
+    try {
+        prepare(cmd, words, redirects);
+    } catch (const std::runtime_error &e) {
+        std::cerr << "shellayloi: " << e.what() << "\n";
+        return 1;
     }
+    if(words.empty()) return run_with_redirects(redirects, [] { return 0; });
+    auto it = builtins.find(words[0]);
     if(it != builtins.end())
-        return it->second(words);
+        return run_with_redirects(redirects, [&] { return it->second(words); });
     return launch_job({cmd});
 }
 static int run_pipeline(const Pipeline &pl) {
@@ -305,3 +305,4 @@ int run_list(const List &list) {
 int last_status = 0;
 bool interactive = false;
 pid_t shell_pgid = 0;
+int line_no = 0;

@@ -9,7 +9,13 @@
 #include <signal.h>
 
 int builtin_exit(const Args &words) {
-    if(words.size() > 1) std::exit(std::stoi(words[1]));
+    static int warned_line = -10;
+    if(interactive && has_stopped_jobs() && warned_line != line_no - 1) {
+        std::cerr << "shellayloi: There are stopped jobs\n";
+        warned_line = line_no;
+        return 1;
+    }
+    if(words.size() > 1 && is_number(words[1])) std::exit(std::stoi(words[1]));
     std::exit(last_status);
 }
 int builtin_cd(const Args &words) {

@@ -1,0 +1,4 @@
+echo hi > $SHELLAYLOI_UNSET
+echo $?
+echo hi > ""
+echo $?

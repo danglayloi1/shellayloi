@@ -106,3 +106,10 @@ Job *find_job(const Args &words, const char *cmd) {
     }
     return &jobs[id];
 }
+bool has_stopped_jobs() {
+    for(const auto &[id, j] : jobs) {
+        if(j.state == JobState::Stopped)
+            return true;
+    }
+    return false;
+}

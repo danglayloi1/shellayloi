@@ -1,0 +1,4 @@
+echo old > /tmp/shellayloi_x
+> /tmp/shellayloi_x
+wc -c < /tmp/shellayloi_x
+echo $?

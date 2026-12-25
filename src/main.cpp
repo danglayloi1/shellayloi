@@ -74,6 +74,7 @@ int main(int argc, char *argv[]) {
         }
 
         if(!std::getline(std::cin, line)) break;
+        line_no++;
         if(line.empty()) continue;
         
         try {
