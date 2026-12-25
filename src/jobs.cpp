@@ -93,6 +93,8 @@ int foreground_job(Job &job, bool cont) {
             job.has_tmodes = true;
         }
         tcsetattr(0, TCSADRAIN, &shell_tmodes);
+        if (rc == 128 + SIGINT)
+            std::cout << "\n" << std::flush;
     }
     if (job.state == JobState::Done)
         remove_job(job.id);
