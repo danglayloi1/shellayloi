@@ -3,6 +3,7 @@
 #include "parser.h"
 #include "jobs.h"
 #include <iostream>
+#include <cstdio>
 #include <climits>
 #include <unistd.h>
 #include <signal.h>
@@ -23,6 +24,9 @@ std::string make_prompt() {
     }
     return "shellayloi: " + folder + "$ ";
 }
+
+static volatile sig_atomic_t got_sigint = 0;
+static void on_sigint(int) { got_sigint = 1; }
 
 int main(int argc, char *argv[]) {
     if(argc > 1 && std::string(argv[1]) == "--tokens") {
@@ -64,6 +68,12 @@ int main(int argc, char *argv[]) {
         setpgid(0, 0);
         tcsetpgrp(0, shell_pgid);
         set_job_signals(SIG_IGN);
+
+        struct sigaction sa{};
+        sa.sa_handler = on_sigint;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = 0;
+        sigaction(SIGINT, &sa, nullptr);
     }
 
     std::string line;
@@ -73,7 +83,17 @@ int main(int argc, char *argv[]) {
             std::cout << make_prompt() << std::flush;
         }
 
-        if(!std::getline(std::cin, line)) break;
+        if(!std::getline(std::cin, line)) {
+            if(got_sigint) {
+                got_sigint = 0;
+                std::cin.clear();
+                clearerr(stdin);
+                std::cout << "\n";
+                last_status = 130;
+                continue;
+            }
+            break;
+        }
         line_no++;
         if(line.empty()) continue;
         
