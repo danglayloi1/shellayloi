@@ -15,3 +15,5 @@ jobs:
       - run: python3 judge/judge.py tests/cases/m3
       - run: python3 judge/judge.py tests/cases/m4
       - run: python3 judge/judge.py tests/cases/m5
+      - run: sudo apt-get install -y python3-pexpect
+      - run: python3 judge/pty_tests.py
