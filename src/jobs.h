@@ -1,4 +1,5 @@
 #pragma once
+#include "shell.h"
 #include <map>
 #include <string>
 #include <sys/types.h>
