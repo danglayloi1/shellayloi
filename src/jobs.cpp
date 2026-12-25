@@ -10,6 +10,8 @@
 #include <sys/wait.h>
 
 std::map<int, Job> jobs;
+struct termios shell_tmodes;
+
 Job &add_job(Job job) {
     int id = 1;
     while(true) {
@@ -72,12 +74,20 @@ int foreground_job(Job &job, bool cont) {
     if(interactive && job.pgid != 0)
         tcsetpgrp(0, job.pgid);
     if(cont) {
+        if(interactive && job.has_tmodes)
+            tcsetattr(0, TCSADRAIN, &job.tmodes);
         job.state = JobState::Running;
         kill(-job.pgid, SIGCONT);
     }
     int rc = wait_for_job(job);
-    if(interactive)
+    if(interactive) {
         tcsetpgrp(0, shell_pgid);
+        if(job.state == JobState::Stopped) {
+            tcgetattr(0, &job.tmodes);
+            job.has_tmodes = true;
+        }
+        tcsetattr(0, TCSADRAIN, &shell_tmodes);
+    }
     if(job.state == JobState::Done) remove_job(job.id);
     return rc;
 }

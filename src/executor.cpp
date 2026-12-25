@@ -180,6 +180,8 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
         }
         if(pid == 0) {
             setpgid(0, pgid);
+            if(interactive && !background)
+                tcsetpgrp(0, getpgrp());
             set_job_signals(SIG_DFL);
             if(prev_read != -1) {
                 dup2(prev_read, 0);
