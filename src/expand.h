@@ -1,4 +1,5 @@
 #pragma once
 #include "shell.h"
+#include <vector>
 
-std::string expand_word(const std::string &raw);
+std::vector<std::string> expand_fields(const std::string &raw);
