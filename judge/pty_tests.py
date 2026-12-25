@@ -86,7 +86,8 @@ def test_vim_suspend():
         return
     sh = start()
     sh.sendline('vim')
-    time.sleep(1.0)
+    sh.expect('~')
+    time.sleep(0.5)
     sh.sendcontrol('z')
     sh.expect('Stopped')
     sh.expect(PROMPT)
