@@ -1,0 +1,14 @@
+mkdir -p /tmp/shellayloi_glob/sub
+cd /tmp/shellayloi_glob
+echo > f1
+echo > f2
+echo > notes.txt
+echo > .hidden
+echo > sub/a
+echo f*
+echo *.txt
+echo "f*" f\*
+echo *.nope
+echo [!f]*
+echo .h*
+echo sub/*

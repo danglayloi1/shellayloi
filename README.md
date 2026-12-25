@@ -17,8 +17,11 @@ Works now:
 - job control: each job runs in its own process group; Ctrl-C / Ctrl-Z reach only the foreground job
 - background jobs with `&` (reaped before each prompt, "Done" notices)
 - builtins: `jobs`, `fg`, `bg`
+- stderr and fd redirects: `2>`, `2>>`, `2>&1`, `>&2`, `&>`
+- word splitting of unquoted expansions (`$X` with `X='a  b'` gives two arguments)
+- globbing `*`, `?`, `[a-z]`, `[!...]` with a hand-written matcher (tokenizer + DP)
 
-Next: hardening and tests (M6): stderr redirects (`2>`), interactive tests through a pseudo-terminal, fuzzing.
+Next: polish and write-up (M7), then aliases, startup file and plugins (M8).
 
 ## How it works
     line → lexer → tokens → parser → syntax tree → executor
@@ -37,3 +40,10 @@ Debug modes: `./build/shellayloi --tokens` and `--ast` print the tokens or the t
     ctest --test-dir build                     # parser unit tests
     python3 judge/judge.py tests/cases/m1      # m1, m2, m3: behaviour tests
 Each behaviour test feeds commands to Shellayloi and compares its output and exit code with bash's.
+
+## Testing
+- **Behaviour tests:** `judge/judge.py` runs each script in Shellayloi and bash and compares output and exit code
+- **Parser and glob unit tests:** `ctest --test-dir build`
+- **Job control:** `judge/pty_tests.py` drives the shell through a pseudo-terminal (Ctrl-C, Ctrl-Z, `fg`, `bg`, vim suspend)
+- **Differential fuzzer:** `judge/fuzz.py N SEED` generates random scripts and compares Shellayloi with bash
+  (stdout, exit code, files created). It found the empty-expansion bug and drove word splitting and globbing.

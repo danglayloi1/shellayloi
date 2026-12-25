@@ -6,9 +6,9 @@ PREFIX = re.compile(rb'(bash: line \d+: |shellayloi: )')
 def norm(b):
     return PREFIX.sub(b'', b)
 
-NAMES = ['echo', 'echo', 'echo', 'true', 'false', 'cat', 'wc -c', 'tr a-z A-Z']
-ARGS = ['abc', 'x', '"a $X b"', "'$X'", '$X', '${X}', '$?', r'a\ b', '~', '""', '$X$X', 'a$X']
-REDIRS = ['> f1', '>> f2', '< f1', '2> f3', '2>&1', '&> f4']
+NAMES = ['echo', 'echo', 'echo', 'true', 'false', 'cat', 'wc -c', 'tr a-z A-Z', "printf '%s-'", 'head -n 1']
+ARGS = ['abc', 'x', '"a $X b"', "'$X'", '$X', '${X}', '$?', r'a\ b', '~', '""', '$X$X', 'a$X', '*', 'f*', '"*"', 'f?', '[f]1', r'\*']
+REDIRS = ['> f1', '>> f2', '< f1', '2> f3', '2>&1', '&> f4', '>&2']
 SPECIAL = ["export X='p  q'", 'unset X', 'cd sub', 'cd ~']
 
 FILES = ['f1', 'f2', 'f3', 'f4']
@@ -18,9 +18,9 @@ def gen_command(rng, files_ok=True):
 
     name = rng.choice(NAMES)
     parts = name.split()
-    if name in ('echo', 'true', 'false'):
+    if name in ('echo', 'true', 'false', "printf '%s-'"):
         parts += [rng.choice(ARGS) for _ in range(rng.randint(0, 3))]
-    elif name in ('cat', 'wc -c') and files_ok:
+    elif name in ('cat', 'wc -c', 'head -n 1') and files_ok:
         parts += [rng.choice(FILES) for _ in range(rng.randint(0, 2))]
 
     redirs = REDIRS if files_ok else ['2>&1']
@@ -32,7 +32,7 @@ def gen_command(rng, files_ok=True):
 def gen_pipeline(rng):
     n = rng.choice([1, 1, 2, 3])
     parts = [gen_command(rng, files_ok=(n == 1)) for _ in range(n)]
-    READERS = ('cat', 'wc', 'tr')
+    READERS = ('cat', 'wc', 'tr', 'head')
     first = parts[0]
     if first.split()[0] in READERS and '<' not in first:
         parts[0] = first + ' < /dev/null'
@@ -58,7 +58,7 @@ def gen_script(rng):
 
 ROOT = '/tmp/shellayloi_fuzz'
 WORK = ROOT + '/work'
-ENV = {'PATH': os.environ['PATH'], 'HOME': WORK, 'X': 'a  b'}
+ENV = {'PATH': os.environ['PATH'], 'HOME': WORK, 'X': 'a  b', 'LC_ALL': 'C'}
 
 def fresh_dir():
     shutil.rmtree(ROOT, ignore_errors=True)

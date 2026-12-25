@@ -1,8 +1,19 @@
 #include "expand.h"
 #include "shell.h"
+#include "glob.h"
+#include <algorithm>
 #include <cstdlib>
 #include <stdexcept>
 #include <cctype>
+#include <dirent.h>
+
+namespace {
+struct Field {
+    std::string text;
+    std::string pat;
+    bool glob = false;
+};
+}
 
 static std::string lookup(const std::string &name) {
     const char *value = getenv(name.c_str());
@@ -39,19 +50,79 @@ static std::string expand_dollar(const std::string &raw, std::size_t &i) {
     return "$";
 }
 
+static bool has_unescaped_glob(const std::string &s) {
+    for(std::size_t i = 0; i < s.size(); i++) {
+        if(s[i] == '\\') {
+            i++;
+            continue;
+        }
+        if(s[i] == '*' || s[i] == '?' || s[i] == '[') return true;
+    }
+    return false;
+}
+static std::string unescape(const std::string &s) {
+    std::string out;
+    for(std::size_t i = 0; i < s.size(); i++) {
+        if(s[i] == '\\' && i + 1 < s.size()) i++;
+        out += s[i];
+    }
+    return out;
+}
+static std::vector<std::string> glob_dir(const std::string &pat) {
+    std::size_t last = pat.find_last_of("/");
+    std::string dir, base, prefix;
+    if(last != std::string::npos) {
+        dir = pat.substr(0, last);
+        base = pat.substr(last + 1);
+    }
+    else {
+        dir = ".";
+        base = pat;
+        prefix = "";
+    }
+    if(dir.empty()) dir = "/";
+    if(has_unescaped_glob(dir)) return {};
+    std::string real_dir = unescape(dir);
+    if(last != std::string::npos) prefix = (real_dir == "/") ? "/" : real_dir + "/";
+
+    std::vector<std::string> out;
+    DIR *d = opendir(real_dir.c_str());
+    if(!d) return {};
+    while(dirent *e = readdir(d)) {
+        std::string name = e->d_name;
+        if(name == "." || name == "..") continue;
+        if(name[0] == '.' && (base.empty() || base[0] != '.')) continue;
+        if(glob_match(base, name)) out.push_back(prefix + name);
+    }
+    closedir(d);
+    std::sort(out.begin(), out.end());
+    return out;
+}
 std::vector<std::string> expand_fields(const std::string &raw) {
-    std::vector<std::string> fields;
-    std::string cur;
+    std::vector<Field> fields;
+    Field cur;
     bool have = false;
     std::size_t i = 0;
     bool in_dq = false;
 
-    auto add = [&](const std::string &s) {
-        cur += s; have = true;
+    auto add_quoted = [&](const std::string &s) {
+        for(char ch : s) {
+            if(ch == '*' || ch == '?' || ch == '[' || ch == '\\')
+                cur.pat += '\\';
+            cur.pat += ch;
+        }
+        cur.text += s;
+        have = true;
+    };
+    auto add_plain = [&](char ch) {
+        if(ch == '*' || ch == '?' || ch == '[') cur.glob = true;
+        cur.text += ch;
+        cur.pat += ch;
+        have = true;
     };
 
     if(raw == "~" || (raw.size() > 1 && raw[0] == '~' && raw[1] == '/')) {
-        add(lookup("HOME"));
+        add_quoted(lookup("HOME"));
         i = 1;
     }
     while(i < raw.size()) {
@@ -62,21 +133,21 @@ std::vector<std::string> expand_fields(const std::string &raw) {
                 i++;
             }
             else if(c == '\\' && i + 1 < raw.size() && (raw[i + 1] == '"' || raw[i + 1] == '\\' || raw[i + 1] == '$')) {
-                add(std::string(1, raw[i + 1]));
+                add_quoted(std::string(1, raw[i + 1]));
                 i += 2;
             }
             else if(c == '$') {
-                add(expand_dollar(raw, i));
+                add_quoted(expand_dollar(raw, i));
             }
             else {
-                add(std::string(1, c));
+                add_quoted(std::string(1, c));
                 i++;
             }
         }
         else {
             if(c == '\'') {
                 std::size_t close = raw.find('\'', i + 1);
-                add(raw.substr(i + 1, close - i - 1));
+                add_quoted(raw.substr(i + 1, close - i - 1));
                 i = close + 1;
             }
             else if(c == '"') {
@@ -85,27 +156,38 @@ std::vector<std::string> expand_fields(const std::string &raw) {
                 i++;
             }
             else if(c == '\\') {
-                add(std::string(1, raw[i + 1]));
+                add_quoted(std::string(1, raw[i + 1]));
                 i += 2;
             }
             else if(c == '$') {
                 for(char ch : expand_dollar(raw, i)) {
                     if(ch == ' ' || ch == '\t' || ch == '\n') {
                         if(have) {
-                            fields.push_back(cur); cur.clear(); have = false;
+                            fields.push_back(cur);
+                            cur = Field{};
+                            have = false;
                         }
                     }
-                    else {
-                        cur += ch; have = true;
-                    }
+                    else add_plain(ch);
                 }
             }
             else {
-                add(std::string(1, c));
+                add_plain(c);
                 i++;
             }
         }
     }
     if(have) fields.push_back(cur);
-    return fields;
+    std::vector<std::string> result;
+    for(const Field &f : fields) {
+        if(f.glob) {
+            std::vector<std::string> m = glob_dir(f.pat);
+            if(!m.empty()) {
+                result.insert(result.end(), m.begin(), m.end());
+                continue;
+            }
+        }
+        result.push_back(f.text);
+    }
+    return result;
 }
