@@ -17,3 +17,4 @@ jobs:
       - run: python3 judge/judge.py tests/cases/m5
       - run: sudo apt-get install -y python3-pexpect
       - run: python3 judge/pty_tests.py
+      - run: python3 judge/fuzz.py 300 1

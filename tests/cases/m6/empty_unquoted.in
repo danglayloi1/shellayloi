@@ -1,0 +1,4 @@
+unset X
+echo $X a
+echo "$X" a
+$X echo hi

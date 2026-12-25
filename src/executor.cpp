@@ -130,14 +130,19 @@ int decode_status(int status) {
     return 0;
 }
 
+static bool has_quotes(const std::string &raw) {
+    return raw.find_first_of("'\"") != std::string::npos;
+}
 static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redirects) {
     for(const std::string &raw : cmd.words) {
-        words.push_back(expand_word(raw));
+        std::string w = expand_word(raw);
+        if(w.empty() && !has_quotes(raw)) continue;
+        words.push_back(w);
     }
     for(const Redirect &r : cmd.redirects) {
         Redirect copy = r;
         copy.target = expand_word(copy.target);
-        if(copy.target.empty() && r.target.find_first_of("'\"") == std::string::npos)
+        if(copy.target.empty() && !has_quotes(r.target))
             throw std::runtime_error(r.target + ": ambiguous redirect");
         redirects.push_back(copy);
     }
