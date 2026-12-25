@@ -1,6 +1,6 @@
 #pragma once
-#include "shell.h"
 #include "parser.h"
+#include "shell.h"
 #include <signal.h>
 
 int run_list(const List &list);

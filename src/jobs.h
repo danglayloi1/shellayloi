@@ -1,13 +1,11 @@
 #pragma once
 #include <map>
 #include <string>
-#include <vector>
 #include <sys/types.h>
 #include <termios.h>
+#include <vector>
 
-enum class JobState {
-    Running, Stopped, Done
-};
+enum class JobState { Running, Stopped, Done };
 struct Job {
     int id;
     pid_t pgid;
