@@ -1,5 +1,6 @@
 import pexpect, time, sys
 import os, shutil
+import tempfile
 
 PROMPT = r'shellayloi.*\$ '
 shells = []
@@ -97,6 +98,20 @@ def test_vim_suspend():
     time.sleep(0.5)
     sh.send(':q!\r')
     sh.expect(PROMPT)
+
+def start(extra_env=None):
+    env = {**os.environ, 'TERM': 'xterm', **(extra_env or {})}
+    sh = pexpect.spawn('./build/shellayloi', encoding='utf-8', timeout=5, env=env)
+    shells.append(sh)
+    sh.expect(PROMPT)
+    return sh
+
+def test_rc_file():
+    home = tempfile.mkdtemp()
+    with open(os.path.join(home, '.shellayloirc'), 'w') as f:
+        f.write('# comment\nX=fromrc\n')
+    sh = start({'HOME': home})
+    assert run(sh, 'echo $X') == ['fromrc']
 
 def main():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith('test_') and callable(f)]

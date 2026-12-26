@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
 #include <signal.h>
 #include <stdexcept>
 #include <unistd.h>
@@ -27,6 +28,24 @@ std::string make_prompt() {
 
 static volatile sig_atomic_t got_sigint = 0;
 static void on_sigint(int) { got_sigint = 1; }
+
+static void run_line(const std::string &line) {
+    line_no++;
+    if (line.empty())
+        return;
+
+    try {
+        auto tokens = lex(line);
+        if (tokens.empty())
+            return;
+
+        List list = parse(tokens);
+        last_status = run_list(list);
+    } catch (const std::runtime_error &e) {
+        std::cerr << "shellayloi: " << e.what() << "\n";
+        last_status = 2;
+    }
+}
 
 int main(int argc, char *argv[]) {
     if (argc > 1 && std::string(argv[1]) == "--tokens") {
@@ -79,6 +98,12 @@ int main(int argc, char *argv[]) {
         sigaction(SIGINT, &sa, nullptr);
 
         tcgetattr(0, &shell_tmodes);
+
+        if (const char *home = getenv("HOME")) {
+            std::ifstream rc(std::string(home) + "/.shellayloirc");
+            std::string l;
+            while (std::getline(rc, l)) run_line(l);
+        }
     }
 
     std::string line;
@@ -99,21 +124,7 @@ int main(int argc, char *argv[]) {
             }
             break;
         }
-        line_no++;
-        if (line.empty())
-            continue;
-
-        try {
-            auto tokens = lex(line);
-            if (tokens.empty())
-                continue;
-
-            List list = parse(tokens);
-            last_status = run_list(list);
-        } catch (const std::runtime_error &e) {
-            std::cerr << "shellayloi: " << e.what() << "\n";
-            last_status = 2;
-        }
+        run_line(line);
     }
     return last_status;
 }

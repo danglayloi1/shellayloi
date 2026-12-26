@@ -18,6 +18,7 @@ std::vector<Token> lex(const std::string &line) {
             i++;
             continue;
         }
+        if (c == '#') break;
         if (c == '|') {
             if (i + 1 < line.size() && line[i + 1] == '|') {
                 tokens.push_back({TokenType::OrIf, "||"});

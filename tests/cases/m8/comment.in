@@ -1,0 +1,5 @@
+echo a # this is a comment
+echo a#b
+echo '#x'
+# a whole-line comment
+echo end
