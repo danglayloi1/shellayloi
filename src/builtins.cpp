@@ -1,5 +1,6 @@
 #include "builtins.h"
 #include "jobs.h"
+#include "plugin_api.h"
 #include <cctype>
 #include <climits>
 #include <cstdio>
@@ -8,7 +9,41 @@
 #include <algorithm>
 #include <signal.h>
 #include <unistd.h>
+#include <dlfcn.h>
 
+std::unordered_map<std::string, Builtin> plugin_builtins;
+static void register_plugin_builtin(const char *name, shellayloi_builtin_fn fn) {
+    plugin_builtins[name] = [fn](const Args &words) {
+        std::vector<std::string> copy = words;
+        std::vector<char *> argv;
+        for (auto &w : copy) argv.push_back(w.data());
+        argv.push_back(nullptr);
+        int rc = fn((int)copy.size(), argv.data());
+        fflush(stdout);
+        return rc;
+    };
+}
+
+int builtin_load(const Args &words) {
+    if (words.size() != 2) {
+        std::cerr << "shellayloi: load: usage: load PATH\n";
+        return 2;
+    }
+    void *handle = dlopen(words[1].c_str(), RTLD_NOW);
+    if (!handle) {
+        std::cerr << "shellayloi: load: " << dlerror() << "\n";
+        return 1;
+    }
+    using init_fn = void (*)(shellayloi_register_fn);
+    auto init = reinterpret_cast<init_fn>(dlsym(handle, "shellayloi_plugin_init"));
+    if (!init) {
+        std::cerr << "shellayloi: load: " << words[1] << ": not a shellayloi plugin\n";
+        dlclose(handle);
+        return 1;
+    }
+    init(register_plugin_builtin);
+    return 0;
+}
 int builtin_exit(const Args &words) {
     static int warned_line = -10;
     if (interactive && has_stopped_jobs() && warned_line != line_no - 1) {
@@ -175,5 +210,12 @@ int builtin_unalias(const Args &words) {
 const std::unordered_map<std::string, Builtin> builtins = {
     {"exit", builtin_exit},   {"cd", builtin_cd},       {"export", builtin_export},
     {"unset", builtin_unset}, {"jobs", builtin_jobs},   {"fg", builtin_fg},
-    {"bg", builtin_bg},       {"alias", builtin_alias}, {"unalias", builtin_unalias}
+    {"bg", builtin_bg},       {"alias", builtin_alias}, {"unalias", builtin_unalias},
+    {"load", builtin_load}
 };
+
+const Builtin *find_builtin(const std::string &name) {
+    if (auto it = builtins.find(name); it != builtins.end()) return &it->second;
+    if (auto it = plugin_builtins.find(name); it != plugin_builtins.end()) return &it->second;
+    return nullptr;
+}

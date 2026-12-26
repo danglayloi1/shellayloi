@@ -13,3 +13,8 @@ add_executable(shellayloi_tests tests/unit_main.cpp)
 enable_testing()
 add_test(NAME vanilla COMMAND shellayloi_tests)
 target_link_libraries(shellayloi_tests shellayloi_core)
+
+add_library(hello MODULE plugins/hello.cpp)
+set_target_properties(hello PROPERTIES PREFIX "")
+target_include_directories(hello PRIVATE src)
+target_link_libraries(shellayloi ${CMAKE_DL_LIBS})

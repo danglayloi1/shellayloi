@@ -118,9 +118,8 @@ static bool apply_redirects(const std::vector<Redirect> &rs) {
         _exit(1);
     if (words.empty())
         _exit(0);
-    auto it = builtins.find(words[0]);
-    if (it != builtins.end()) {
-        int rc = it->second(words);
+    if (const Builtin *b = find_builtin(words[0])) {
+        int rc = (*b)(words);
         std::cout.flush();
         _exit(rc);
     }
@@ -332,9 +331,8 @@ static int run_command(const Command &cmd) {
             return 0;
         });
     }
-    auto it = builtins.find(words[0]);
-    if (it != builtins.end())
-        return run_with_redirects(redirects, [&] { return it->second(words); });
+    if (const Builtin *b = find_builtin(words[0]))
+        return run_with_redirects(redirects, [&] { return (*b)(words); });
     return launch_job({cmd});
 }
 static int run_pipeline(const Pipeline &pl) {
