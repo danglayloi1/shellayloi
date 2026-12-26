@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <fstream>
+#include <set>
 #include <signal.h>
 #include <stdexcept>
 #include <unistd.h>
@@ -29,6 +30,36 @@ std::string make_prompt() {
 static volatile sig_atomic_t got_sigint = 0;
 static void on_sigint(int) { got_sigint = 1; }
 
+static bool is_plain_word(const Token &t) {
+    return t.type == TokenType::Word && t.text.find_first_of("'\"\\") == std::string::npos;
+}
+static bool ends_command(TokenType t) {
+    return t == TokenType::Pipe || t == TokenType::OrIf || t == TokenType::AndIf ||
+           t == TokenType::Semi || t == TokenType::Amp;
+}
+static std::vector<Token> expand_aliases(std::vector<Token> toks) {
+    std::vector<std::set<std::string>> from(toks.size());
+    bool cmd_start = true;
+    for (std::size_t i = 0; i < toks.size();) {
+        if (cmd_start && is_plain_word(toks[i])) {
+            std::string name = toks[i].text;
+            auto it = aliases.find(name);
+            if (it != aliases.end() && !from[i].count(name)) {
+                std::set<std::string> chain = from[i];
+                chain.insert(name);
+                std::vector<Token> rep = lex(it->second);
+                toks.erase(toks.begin() + i);
+                from.erase(from.begin() + i);
+                toks.insert(toks.begin() + i, rep.begin(), rep.end());
+                from.insert(from.begin() + i, rep.size(), chain);
+            }
+        }
+        cmd_start = ends_command(toks[i].type);
+        i++;
+    }
+    return toks;
+}
+
 static void run_line(const std::string &line) {
     line_no++;
     if (line.empty())
@@ -36,6 +67,7 @@ static void run_line(const std::string &line) {
 
     try {
         auto tokens = lex(line);
+        if(interactive) tokens = expand_aliases(tokens);
         if (tokens.empty())
             return;
 

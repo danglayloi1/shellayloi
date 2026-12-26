@@ -372,3 +372,4 @@ bool interactive = false;
 pid_t shell_pgid = 0;
 int line_no = 0;
 std::unordered_map<std::string, std::string> shell_vars;
+std::unordered_map<std::string, std::string> aliases;

@@ -113,6 +113,14 @@ def test_rc_file():
     sh = start({'HOME': home})
     assert run(sh, 'echo $X') == ['fromrc']
 
+def test_alias():
+    sh = start()
+    run(sh, "alias hi='echo hello'")
+    assert run(sh, 'hi there') == ['hello there']
+    run(sh, "alias ls='ls -d'")
+    assert run(sh, 'ls /') == ['/']
+    assert run(sh, "'hi'")[-1].endswith('command not found')
+
 def main():
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith('test_') and callable(f)]
     failed = 0

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <algorithm>
 #include <signal.h>
 #include <unistd.h>
 
@@ -119,8 +120,60 @@ int builtin_bg(const Args &words) {
     std::cout << "[" << job->id << "]+ " << job->text << " &\n";
     return 0;
 }
+int builtin_alias(const Args &words) {
+    if (words.size() == 1) {
+        std::vector<std::string> names;
+        for (const auto &[n, v] : aliases) names.push_back(n);
+        std::sort(names.begin(), names.end());
+        for (const auto &n : names)
+            std::cout << "alias " << n << "='" << aliases[n] << "'\n";
+        return 0;
+    }
+    int status = 0;
+    for (std::size_t i = 1; i < words.size(); i++) {
+        const std::string &w = words[i];
+        std::size_t eq = w.find('=');
+        if (eq == std::string::npos) {
+            auto it = aliases.find(w);
+            if (it == aliases.end()) {
+                std::cerr << "shellayloi: alias: " << w << ": not found\n";
+                status = 1;
+            }
+            else {
+                std::cout << "alias " << w << "='" << it->second << "'\n";
+            }
+        }
+        else if (eq == 0) {
+            std::cerr << "shellayloi: alias: `" << w << "': invalid alias name\n";
+            status = 1;
+        }
+        else {
+            aliases[w.substr(0, eq)] = w.substr(eq + 1);
+        }
+    }
+    return status;
+}
+int builtin_unalias(const Args &words) {
+    if (words.size() == 1) {
+        std::cerr << "shellayloi: unalias: usage: unalias [-a] name ...\n";
+        return 2;
+    }
+    if (words[1] == "-a") {
+        aliases.clear();
+        return 0;
+    }
+    int status = 0;
+    for (std::size_t i = 1; i < words.size(); i++) {
+        if (aliases.erase(words[i]) == 0) {
+            std::cerr << "shellayloi: unalias: " << words[i] << ": not found\n";
+            status = 1;
+        }
+    }
+    return status;
+}
 
 const std::unordered_map<std::string, Builtin> builtins = {
-    {"exit", builtin_exit},   {"cd", builtin_cd},     {"export", builtin_export},
-    {"unset", builtin_unset}, {"jobs", builtin_jobs}, {"fg", builtin_fg},
-    {"bg", builtin_bg}};
+    {"exit", builtin_exit},   {"cd", builtin_cd},       {"export", builtin_export},
+    {"unset", builtin_unset}, {"jobs", builtin_jobs},   {"fg", builtin_fg},
+    {"bg", builtin_bg},       {"alias", builtin_alias}, {"unalias", builtin_unalias}
+};

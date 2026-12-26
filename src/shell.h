@@ -33,3 +33,4 @@ inline bool valid_name(const std::string &w) {
 }
 
 extern std::unordered_map<std::string, std::string> shell_vars;
+extern std::unordered_map<std::string, std::string> aliases;
