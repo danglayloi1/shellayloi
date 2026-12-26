@@ -7,9 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libcurl4-openssl-dev nlohmann-json3-dev libssl-dev python3-pexpect
       - run: cmake -S . -B build
       - run: cmake --build build
-      - run: ctest --test-dir build
+      - run: ctest --test-dir build --output-on-failure
       - run: python3 judge/judge.py tests/cases/m1
       - run: python3 judge/judge.py tests/cases/m2
       - run: python3 judge/judge.py tests/cases/m3
@@ -17,6 +18,5 @@ jobs:
       - run: python3 judge/judge.py tests/cases/m5
       - run: python3 judge/judge.py tests/cases/m6
       - run: python3 judge/judge.py tests/cases/m8
-      - run: sudo apt-get install -y python3-pexpect
       - run: python3 judge/pty_tests.py
       - run: python3 judge/fuzz.py 300 1

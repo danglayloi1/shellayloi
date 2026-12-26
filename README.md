@@ -17,6 +17,8 @@ A Unix shell I wrote from scratch in C++20, with pipelines, redirection, job con
 - **Job control:** every job runs in its own process group, so Ctrl-C and Ctrl-Z only reach the foreground job. Background jobs are reaped before each prompt with "Done" and "Stopped" notices, and terminal modes are saved and restored, so `vim`, Ctrl-Z, `fg` works.
 - **Interactive details:** a prompt showing the current folder, Ctrl-C at the prompt starts a fresh line, and `exit` warns about stopped jobs
 - **Errors like bash:** a syntax error runs nothing on the line and sets status 2
+- **Customisation:** shell variables and `NAME=value` assignments (`X=1 cmd` for one command only), a startup file `~/.shellayloirc`, `alias`/`unalias`, `#` comments, and a custom `PROMPT` with the folder, git branch, last status and colours
+- **Plugins:** `load` adds builtins from `.so` files at runtime; includes a Spotify plugin
 
 ## Build and run
 
@@ -27,6 +29,25 @@ cmake -S . -B build
 cmake --build build
 ./build/shellayloi
 ```
+
+## Plugins
+
+Shellayloi can load new builtins at runtime from shared libraries (`.so` files), without being rebuilt:
+
+    load ./build/hello.so
+    hello world            # → hello from a plugin, world
+
+A plugin exports one C function, `shellayloi_plugin_init`, and registers its builtins through it (see `src/plugin_api.h`). The shell loads it with `dlopen`/`dlsym`.
+
+### Spotify plugin
+
+Control Spotify from the shell (needs Spotify Premium):
+
+    sp now                 # current song
+    sp play | pause | next | prev
+    sp play lac troi       # search and play a song
+
+One-time setup: create an app in the Spotify developer dashboard with the redirect URI `http://127.0.0.1:8888/callback`, put `export SPOTIFY_CLIENT_ID=...` in `~/.shellayloirc`, then run `sp login`. The login uses OAuth with PKCE, so no client secret is needed. Tokens are stored in `~/.config/shellayloi/spotify.json` (readable only by you) and refreshed automatically.
 
 ## How it works
 
@@ -70,15 +91,14 @@ I built Shellayloi over about two weeks of my winter break in December 2026, sta
 
 ## What's next
 
-- aliases, a `~/.shellayloirc` startup file and a customisable prompt
-- builtins that talk to Spotify, and AI helper commands (`ask`, `why`) that check suggested commands with Shellayloi's own parser before running anything
+- AI helper commands (`ask`, `why`) as a plugin, which check suggested commands with Shellayloi's own parser before running anything
+- shell functions (`name() { ... }`)
 
 ## Limitations
 
 Shellayloi supports a subset of what bash does, not all of POSIX. Not supported yet:
 
-- plain assignments such as `X=1` or `X=1 cmd` (use `export`)
-- command substitution `$(...)`, subshells `( ... )`, here-documents, functions and aliases
+- command substitution `$(...)`, subshells `( ... )`, here-documents, functions
 - running script files or `-c`: commands are read from stdin only
 - line editing and history (arrow keys)
 - globbing in folder names (`*/x`) and in redirect targets
