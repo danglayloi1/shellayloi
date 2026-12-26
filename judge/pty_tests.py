@@ -100,7 +100,7 @@ def test_vim_suspend():
     sh.expect(PROMPT)
 
 def start(extra_env=None):
-    env = {**os.environ, 'TERM': 'xterm', **(extra_env or {})}
+    env = {**os.environ, 'TERM': 'xterm', 'HOME': tempfile.mkdtemp(), **(extra_env or {})}
     sh = pexpect.spawn('./build/shellayloi', encoding='utf-8', timeout=5, env=env)
     shells.append(sh)
     sh.expect(PROMPT)

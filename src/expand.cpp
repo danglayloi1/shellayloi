@@ -13,9 +13,9 @@ struct Field {
     std::string pat;
     bool glob = false;
 };
-} // namespace
+}
 
-static std::string lookup(const std::string &name) {
+std::string lookup(const std::string &name) {
     if (const char *v = getenv(name.c_str()))
         return v;
     auto it = shell_vars.find(name);

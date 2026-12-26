@@ -2,6 +2,7 @@
 #include "jobs.h"
 #include "lexer.h"
 #include "parser.h"
+#include "expand.h"
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
@@ -12,7 +13,7 @@
 #include <stdexcept>
 #include <unistd.h>
 
-std::string make_prompt() {
+static std::string tilde_folder() {
     char buf[PATH_MAX];
     if (getcwd(buf, sizeof buf) == nullptr)
         return "shellayloi$ ";
@@ -24,7 +25,57 @@ std::string make_prompt() {
         if (folder.find(home) == 0 && (folder.size() == home.size() || folder[home.size()] == '/'))
             folder = "~" + folder.substr(home.size());
     }
-    return "shellayloi: " + folder + "$ ";
+    return folder;
+}
+static std::string git_branch() {
+    char buf[PATH_MAX];
+    if (getcwd(buf, sizeof buf) == nullptr) return "";
+    std::string dir = buf;
+    while (true) {
+        std::ifstream head(dir + "/.git/HEAD");
+        if (head) {
+            std::string line;
+            std::getline(head, line);
+            const std::string ref = "ref: refs/heads/";
+            if (line.find(ref) == 0) return line.substr(ref.size());
+            return line.substr(0, 7);
+        }
+        if (dir == "/") return "";
+        std::size_t slash = dir.find_last_of('/');
+        dir = (slash == 0) ? "/" : dir.substr(0, slash);
+    }
+}
+std::string make_prompt() {
+    std::string fmt = lookup("PROMPT");
+    if (fmt.empty()) {
+        std::string f = tilde_folder();
+        return f.empty() ? "shellayloi$ " : "shellayloi: " + f + "$ ";
+    }
+    std::string out;
+    for (std::size_t i = 0; i < fmt.size(); i++) {
+        if (fmt[i] != '\\' || i + 1 == fmt.size()) {
+            out += fmt[i];
+            continue;
+        }
+        char c = fmt[++i];
+        switch (c) {
+            case 'w': out += tilde_folder(); break;
+            case 'W': {
+                std::string f = tilde_folder();
+                std::size_t s = f.find_last_of('/');
+                out += (s == std::string::npos || f == "/") ? f : f.substr(s + 1);
+                break;
+            }
+            case '?': out += std::to_string(last_status); break;
+            case 'u': { const char *u = getenv("USER"); out += u ? u : ""; break; }
+            case 'g': { std::string b = git_branch(); if (!b.empty()) out += " (" + b + ")"; break; }
+            case 'e': out += '\033'; break;
+            case 'n': out += '\n'; break;
+            case '\\': out += '\\'; break;
+            default: out += '\\'; out += c;
+        }
+    }
+    return out;
 }
 
 static volatile sig_atomic_t got_sigint = 0;
