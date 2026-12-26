@@ -12,6 +12,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+using Assigns = std::vector<std::pair<std::string, std::string>>;
+
 void set_job_signals(void (*action)(int)) {
     for (int sig : {SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU})
         signal(sig, action);
@@ -110,7 +112,8 @@ static bool apply_redirects(const std::vector<Redirect> &rs) {
     }
     return true;
 }
-[[noreturn]] static void exec_child(Args &words, const std::vector<Redirect> &redirects) {
+[[noreturn]] static void exec_child(Assigns &assigns, Args &words,
+                                    const std::vector<Redirect> &redirects) {
     if (!apply_redirects(redirects))
         _exit(1);
     if (words.empty())
@@ -131,6 +134,8 @@ static bool apply_redirects(const std::vector<Redirect> &rs) {
         args.push_back(it.data());
     args.push_back(nullptr);
 
+    for (auto &[n, v] : assigns)
+        setenv(n.c_str(), v.c_str(), 1);
     execv(path.c_str(), args.data());
     perror("execv");
     _exit(126);
@@ -143,9 +148,27 @@ int decode_status(int status) {
     return 0;
 }
 
-static void prepare(const Command &cmd, Args &words, std::vector<Redirect> &redirects) {
-    for (const std::string &raw : cmd.words) {
-        for (const std::string &f : expand_fields(raw))
+static bool parse_assignment(const std::string &raw, std::string &name, std::string &value_raw) {
+    std::size_t eq = raw.find('=');
+    if (eq == std::string::npos || eq == 0)
+        return false;
+    name = raw.substr(0, eq);
+    if (!valid_name(name))
+        return false;
+    value_raw = raw.substr(eq + 1);
+    return true;
+}
+static void prepare(const Command &cmd, Assigns &assigns, Args &words,
+                    std::vector<Redirect> &redirects) {
+    std::size_t k = 0;
+    for (; k < cmd.words.size(); k++) {
+        std::string name, value_raw;
+        if (!parse_assignment(cmd.words[k], name, value_raw))
+            break;
+        assigns.push_back({name, expand_fields(value_raw, false)[0]});
+    }
+    for (; k < cmd.words.size(); k++) {
+        for (const std::string &f : expand_fields(cmd.words[k]))
             words.push_back(f);
     }
     for (const Redirect &r : cmd.redirects) {
@@ -175,6 +198,7 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
     std::vector<pid_t> pids;
     int prev_read = -1;
     bool failed = false;
+    Assigns assigns;
     for (std::size_t i = 0; i < cmds.size(); i++) {
         bool last = (i == cmds.size() - 1);
         int fd[2];
@@ -214,7 +238,7 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
             Args words;
             std::vector<Redirect> redirects;
             try {
-                prepare(cmds[i], words, redirects);
+                prepare(cmds[i], assigns, words, redirects);
             } catch (const std::runtime_error &e) {
                 std::cerr << "shellayloi: " << e.what() << "\n";
                 return 1;
@@ -226,7 +250,7 @@ static int launch_job(const std::vector<Command> &cmds, bool background = false)
                     close(dn);
                 }
             }
-            exec_child(words, redirects);
+            exec_child(assigns, words, redirects);
         } else {
             if (pgid == 0)
                 pgid = pid;
@@ -285,17 +309,29 @@ static int run_with_redirects(const std::vector<Redirect> &redirects,
     }
     return rc;
 }
+static void set_var(const std::string &name, const std::string &value) {
+    if (getenv(name.c_str()))
+        setenv(name.c_str(), value.c_str(), 1);
+    else
+        shell_vars[name] = value;
+}
 static int run_command(const Command &cmd) {
     Args words;
+    Assigns assigns;
     std::vector<Redirect> redirects;
     try {
-        prepare(cmd, words, redirects);
+        prepare(cmd, assigns, words, redirects);
     } catch (const std::runtime_error &e) {
         std::cerr << "shellayloi: " << e.what() << "\n";
         return 1;
     }
-    if (words.empty())
-        return run_with_redirects(redirects, [] { return 0; });
+    if (words.empty()) {
+        return run_with_redirects(redirects, [&] {
+            for (auto &[n, v] : assigns)
+                set_var(n, v);
+            return 0;
+        });
+    }
     auto it = builtins.find(words[0]);
     if (it != builtins.end())
         return run_with_redirects(redirects, [&] { return it->second(words); });
@@ -335,3 +371,4 @@ int last_status = 0;
 bool interactive = false;
 pid_t shell_pgid = 0;
 int line_no = 0;
+std::unordered_map<std::string, std::string> shell_vars;

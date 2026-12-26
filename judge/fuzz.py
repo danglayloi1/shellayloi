@@ -7,9 +7,9 @@ def norm(b):
     return PREFIX.sub(b'', b)
 
 NAMES = ['echo', 'echo', 'echo', 'true', 'false', 'cat', 'wc -c', 'tr a-z A-Z', "printf '%s-'", 'head -n 1']
-ARGS = ['abc', 'x', '"a $X b"', "'$X'", '$X', '${X}', '$?', r'a\ b', '~', '""', '$X$X', 'a$X', '*', 'f*', '"*"', 'f?', '[f]1', r'\*']
+ARGS = ['abc', 'x', '"a $X b"', "'$X'", '$X', '${X}', '$?', r'a\ b', '~', '""', '$X$X', 'a$X', '*', 'f*', '"*"', 'f?', '[f]1', r'\*', '$Y', '"$Y"']
 REDIRS = ['> f1', '>> f2', '< f1', '2> f3', '2>&1', '&> f4', '>&2']
-SPECIAL = ["export X='p  q'", 'unset X', 'cd sub', 'cd ~']
+SPECIAL = ["export X='p  q'", 'unset X', 'cd sub', 'cd ~', 'Y=b', "Y='p  q'", 'Y=$X', 'Y=x echo $Y']
 
 FILES = ['f1', 'f2', 'f3', 'f4']
 def gen_command(rng, files_ok=True):

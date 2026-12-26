@@ -1,0 +1,11 @@
+X=hello
+echo $X
+sh -c 'echo "[$X]"'
+export X
+sh -c 'echo "[$X]"'
+Y=1 sh -c 'echo "[$Y]"'
+echo "[$Y]"
+Z=a; Z=$Z$Z; echo $Z
+V='a  b'; echo "$V"; echo $V
+W=*; echo "$W"
+echo X=1

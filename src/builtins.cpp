@@ -56,31 +56,26 @@ int builtin_cd(const Args &words) {
         std::cout << buf << '\n';
     return 0;
 }
-bool valid_name(const std::string &w) {
-    if (w.empty())
-        return false;
-    if (std::isdigit((unsigned char)w[0]))
-        return false;
-    for (char c : w) {
-        if (!((std::isalnum((unsigned char)c)) || (c == '_')))
-            return false;
-    }
-    return true;
-}
 int builtin_export(const Args &words) {
     int status = 0;
     for (std::size_t i = 1; i < words.size(); i++) {
         const std::string &w = words[i];
         std::size_t eq = w.find('=');
-        if (eq == std::string::npos)
-            continue;
         std::string name = w.substr(0, eq);
         if (!valid_name(name)) {
-            std::cerr << "export: invalid name\n";
+            std::cerr << "shellayloi: export: `" << w << "': not a valid identifier\n";
             status = 1;
+            continue;
+        }
+        if (eq != std::string::npos) {
+            setenv(name.c_str(), w.substr(eq + 1).c_str(), 1);
+            shell_vars.erase(name);
         } else {
-            std::string value = w.substr(eq + 1);
-            setenv(name.c_str(), value.c_str(), 1);
+            auto it = shell_vars.find(name);
+            if (it != shell_vars.end()) {
+                setenv(name.c_str(), it->second.c_str(), 1);
+                shell_vars.erase(it);
+            }
         }
     }
     return status;

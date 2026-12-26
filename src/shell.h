@@ -20,3 +20,16 @@ inline bool is_number(const std::string &word) {
             return false;
     return true;
 }
+inline bool valid_name(const std::string &w) {
+    if (w.empty())
+        return false;
+    if (std::isdigit((unsigned char)w[0]))
+        return false;
+    for (char c : w) {
+        if (!((std::isalnum((unsigned char)c)) || (c == '_')))
+            return false;
+    }
+    return true;
+}
+
+extern std::unordered_map<std::string, std::string> shell_vars;

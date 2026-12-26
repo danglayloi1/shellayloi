@@ -16,8 +16,10 @@ struct Field {
 } // namespace
 
 static std::string lookup(const std::string &name) {
-    const char *value = getenv(name.c_str());
-    return value ? value : "";
+    if (const char *v = getenv(name.c_str()))
+        return v;
+    auto it = shell_vars.find(name);
+    return it != shell_vars.end() ? it->second : "";
 }
 
 static std::string expand_dollar(const std::string &raw, std::size_t &i) {
@@ -106,7 +108,7 @@ static std::vector<std::string> glob_dir(const std::string &pat) {
     std::sort(out.begin(), out.end());
     return out;
 }
-std::vector<std::string> expand_fields(const std::string &raw) {
+std::vector<std::string> expand_fields(const std::string &raw, bool split) {
     std::vector<Field> fields;
     Field cur;
     bool have = false;
@@ -163,15 +165,19 @@ std::vector<std::string> expand_fields(const std::string &raw) {
                 add_quoted(std::string(1, raw[i + 1]));
                 i += 2;
             } else if (c == '$') {
-                for (char ch : expand_dollar(raw, i)) {
-                    if (ch == ' ' || ch == '\t' || ch == '\n') {
-                        if (have) {
-                            fields.push_back(cur);
-                            cur = Field{};
-                            have = false;
-                        }
-                    } else
-                        add_plain(ch);
+                if (!split) {
+                    add_quoted(expand_dollar(raw, i));
+                } else {
+                    for (char ch : expand_dollar(raw, i)) {
+                        if (ch == ' ' || ch == '\t' || ch == '\n') {
+                            if (have) {
+                                fields.push_back(cur);
+                                cur = Field{};
+                                have = false;
+                            }
+                        } else
+                            add_plain(ch);
+                    }
                 }
             } else {
                 add_plain(c);
@@ -179,6 +185,8 @@ std::vector<std::string> expand_fields(const std::string &raw) {
             }
         }
     }
+    if (!split)
+        return {cur.text};
     if (have)
         fields.push_back(cur);
     std::vector<std::string> result;
